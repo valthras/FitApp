@@ -269,6 +269,10 @@ def trends_and_layout(page):
         for view in ['overview','nutrition','progress','plan','history']:
             page.goto(url+'#'+view)
             page.wait_for_function('v=>document.body.dataset.view===v',arg=view)
+            if view == 'nutrition':
+                for selector in ('.dial', '.dial > div'):
+                    ring = page.locator(selector).bounding_box()
+                    assert ring['width'] == ring['height'], (width, selector, ring)
             assert page.evaluate("""() => [...document.querySelectorAll('html,main,.metric,.page-head,.card')]
               .every(el=>el.scrollWidth <= el.clientWidth+3)"""), (width,view)
     print('PASS range selection, chart values, 14-day comparisons and page widths')

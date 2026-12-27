@@ -30,7 +30,9 @@
 .energy {justify-content:center;gap:clamp(16px,2.1vw,36px)}
 .energy h2 {font-size:clamp(1.25rem,2vw,1.8rem)}
 .energy p {margin:6px 0 14px}
-.dial {width:clamp(128px,13vw,180px);aspect-ratio:1;flex:none;border-radius:50%;padding:12px;
+/* Give both axes the same definite size so a taller flex row cannot stretch the ring. */
+.dial {--diameter:clamp(128px,13vw,180px);
+ width:var(--diameter);height:var(--diameter);flex:none;border-radius:50%;padding:12px;
  background:conic-gradient(var(--bar) var(--pct),var(--wash) 0)}
 .dial>div {display:flex;flex-direction:column;justify-content:center;align-items:center;gap:3px;height:100%;border-radius:50%;background:var(--surface);color:var(--tint)}
 .dial strong {font-size:clamp(1.45rem,2.5vw,2.25rem);letter-spacing:-.05em;color:var(--ink)}
@@ -124,7 +126,7 @@
  .metric-number {margin:5px 0;font-size:1.7rem}
  .metric .track {margin-top:9px}
  .energy {justify-content:flex-start;gap:16px}
- .dial {width:38%;padding:9px}
+ .dial {--diameter:clamp(100px,31vw,180px);padding:9px}
  .dial small,.macro,.macro>span:last-child {font-size:.77rem}
  .macro>span:last-child {width:auto;max-width:26%}
  .macro {gap:8px}
