@@ -3,10 +3,13 @@
 // Keep caches independent when multiple copies share a static host.
 const scope = self.registration.scope;
 const cachePrefix = 'formwork-offline:' + encodeURIComponent(new URL(scope).pathname) + ':';
-const CACHE_NAME = cachePrefix + 'v1';
+const CACHE_NAME = cachePrefix + 'v2';
 const PRECACHE = [
   './',
   './index.html',
+  './storage.js',
+  './insights.js',
+  './refresh.css',
   './manifest.json',
   './icon-180.png',
   './icon-192.png',

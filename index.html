@@ -16,7 +16,7 @@
   <style>
 /* System colors adapt throughout the app, including chart ink and controls. */
 :root {
-  color-scheme:light dark;
+  color-scheme:light;
   --bg:#f5f4fa; --surface:#fff; --surface-alt:#faf9fd; --fill:#f1f0f6;
   --ink:#24232c; --muted:#686774; --faint:#767582;
   --line:rgba(48,39,75,.11); --edge:rgba(63,47,85,.07);
@@ -29,15 +29,14 @@
   font-size:16px; -webkit-text-size-adjust:100%; -webkit-font-smoothing:antialiased;
   color:var(--ink); background:var(--bg);
 }
-@media(prefers-color-scheme:dark) {
- :root {
+:root[data-theme=dark] {
+  color-scheme:dark;
   --bg:#131318;--surface:#222228;--surface-alt:#25252d;--fill:#32313b;
   --ink:#f6f4fb;--muted:#b3b0be;--faint:#a5a1b0;--edge:rgba(231,222,255,.09);
   --line:rgba(235,225,249,.12);--accent:#c5abff;--accent-solid:#7453be;
   --soft-accent:#493b63;--light-accent:#352d45;--glass:rgba(42,40,49,.86);
   --glass-line:rgba(255,255,255,.12);--nav-selected:rgba(93,72,126,.86);
   --good:#76d6ad;--danger:#ff8e97;--soft-shadow:0 4px 16px #0003,inset 0 1px 0 var(--glass-line);
- }
 }
 * {box-sizing:border-box}
 body {margin:0;min-height:100vh;background:radial-gradient(ellipse at 75% -18%,var(--light-accent),transparent 51%),var(--bg)}
@@ -124,11 +123,11 @@ main {outline:none;padding-top:27px;padding-bottom:max(45px,env(safe-area-inset-
 .purple {--tint:#8051c2;--wash:#f0e9fb;--bar:#b49bdd}
 .blue {--tint:#2774b5;--wash:#e6f1fd;--bar:#81b4e1}
 .pink {--tint:#af4a81;--wash:#faeaf3;--bar:#da9ebf}
-@media(prefers-color-scheme:dark) {
- .orange {--tint:#ffa269;--wash:#433128}.mint,.lime {--tint:#7ad5b2;--wash:#233c34}
- .purple {--tint:#c8a9ff;--wash:#3a2f4b}.blue {--tint:#8fcaff;--wash:#273b4d}
- .pink {--tint:#eba7cd;--wash:#463240}
-}
+[data-theme=dark] .orange {--tint:#ffa269;--wash:#433128}
+[data-theme=dark] :is(.mint,.lime) {--tint:#7ad5b2;--wash:#233c34}
+[data-theme=dark] .purple {--tint:#c8a9ff;--wash:#3a2f4b}
+[data-theme=dark] .blue {--tint:#8fcaff;--wash:#273b4d}
+[data-theme=dark] .pink {--tint:#eba7cd;--wash:#463240}
 .metric-grid {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:15px}
 .metric {padding:15px 20px 20px}
 .metric-head {gap:9px;min-height:36px}
@@ -413,6 +412,7 @@ label.exercise-picker:not(.inline-choice) {display:none}
 #guide-offline-status {color:var(--accent);font-weight:600;margin-top:8px}
 
   </style>
+  <link rel="stylesheet" href="./refresh.css">
 </head>
 <body>
   <button class="skip" type="button" data-action="skip">Skip to content</button>
@@ -1194,6 +1194,8 @@ EYMPIYfhs1WA-pQtnUFmOZI1IuzJQ4T3EKiyY0B1caHKKqUYKwz3Q9yfPNhgo9yVC7coU83KlRj_U6-J
 Y2f1SO2cIIFqxGEM37dszxoRuptNNSqoWcKQ05UTPOD_hZQTDDQtTUJCKqaJq3Kz6e0T_KIYP5sQ7e4mxj5jBAomwxPiKFShmJGUb6OsG3y-
 aPRgLcaoC_986bws9FhhmEECsaMIwKg4jwW9yquc_Oyk3qEsEbCzIY88Bw0D-UIteyloBcUaE3MX5oAAAAA=
   </script>
+  <script src="./storage.js"></script>
+  <script src="./insights.js"></script>
   <script>
 'use strict';
 const ex=(name,sets,reps,rest,options={})=>({name,sets,reps,rest,...options});
@@ -1279,19 +1281,18 @@ function id() {
 }
 const baseline={date:dayKey(),weight:79.5,bf:16};
 const defaults={start:dayKey(),schedule:0,next:0,rounds:3,core:false,variants:{},goals:{calories:2350,protein:170,carbs:245,fat:70,steps:9000},entries:[],measures:[baseline],history:[],active:null,cardio:null};
-let db;
-try{db=JSON.parse(localStorage.getItem(KEY))||defaults}catch{db=defaults}
+let db, savedRaw, dirty=false, readError=false, deletedEntries=[];
 let selectedDate=dayKey(),measureTab='weight',planDay=-1,noticeTimeout,prevFocus;
-function persist() {
-  const warning = $('#storage-status');
-  try {
-    localStorage.setItem(KEY, JSON.stringify(db));
-    if (warning) warning.hidden = true;
-  } catch {
-    if (warning) warning.hidden = false;
-  }
+const systemTheme=matchMedia('(prefers-color-scheme: dark)');
+let theme='auto';
+try { theme=localStorage.getItem('formwork.theme') || 'auto'; } catch {}
+function applyTheme(){
+ const dark=theme==='dark'||(theme==='auto'&&systemTheme.matches);
+ document.documentElement.dataset.theme=dark?'dark':'light';
+ $('meta[name=theme-color]').content=dark?'#131318':'#f5f4fa';
 }
-if(db===defaults)persist();
+systemTheme.addEventListener('change',applyTheme);
+applyTheme();
 const notify=msg=>{if($('#modal').open){let status=$('#modal .dialog-status');if(!status){status=document.createElement('p');status.className='dialog-status';status.setAttribute('role','status');$('#modal .dialog-body').append(status)}status.textContent=msg;return}clearTimeout(noticeTimeout);$('#notice').textContent=msg;$('#notice').classList.add('show');noticeTimeout=setTimeout(()=>$('#notice').classList.remove('show'),3700)};
 const programs=i=>{const p=PROGRAM[i];return p.exercises.concat(i===0&&db.core?[CORE]:[]).map((e,j)=>({...e,sets:e.pair?db.rounds:e.sets,choice:db.variants[i+'-'+j]||e.name}))};
 const countSets=i=>programs(i).reduce((n,e)=>n+e.sets,0);
@@ -1309,7 +1310,7 @@ const small=(a,icon,label,extra='')=>btn(a,'','small-btn',icon,`aria-label="${es
 const pill=(text,cls='')=>`<span class="pill ${cls}">${text}</span>`;
 const head=(title,desc,action='')=>`<div class="page-head"><div><h1>${title}</h1>${desc?`<p>${desc}</p>`:''}</div>${action}</div>`;
 const section=(title,action='')=>`<div class="section-head"><h2>${title}</h2>${action}</div>`;
-const range=e=>e.reps.join('–')+' reps'+(e.side?'/'+e.side:e.pair?' each':'');
+const range=e=>esc(e.reps.join('–'))+' reps'+(e.side?'/'+esc(e.side):e.pair?' each':'');
 const restLabel=e=>e.rest[0]===e.rest[1]?(e.rest[0]===120?'2 min':e.rest[0]+' sec'):(e.rest[0]===120?'2–3 min':'60–90 sec');
 const toneClass=c=>'tone '+c;
 const upcoming=()=>db.active?.p??db.next;
@@ -1342,12 +1343,12 @@ async function drawHero() {
 
 function hero(){
  const i=upcoming(),p=PROGRAM[i];
- return `<article class="hero"><canvas class="hero-art" aria-hidden="true"></canvas><div class="hero-content"><span class="hero-tag">${ic('barbell',16)} ${db.active?'Workout in progress':'Next workout'}</span><h2>Full Body ${p.id}</h2><p>${p.focus}</p><div class="hero-meta"><span>${ic('clock',16)} 55–60 min</span><em></em><span>${ic('layers',16)} ${db.active?db.active.exercises.length:programs(i).length} exercises</span></div>${btn('start',db.active?'Resume workout':'Start workout','btn primary','play',`data-p="${i}"`)}</div></article>`;
+ return `<article class="hero hero-${p.id}"><canvas class="hero-art" aria-hidden="true"></canvas><div class="hero-content"><span class="hero-tag">${ic('barbell',16)} ${db.active?'Workout in progress':'Next workout'}</span><h2>Full Body ${p.id}</h2><p>${p.focus}</p><div class="hero-meta"><span>${ic('clock',16)} ${db.active?completed(db.active)+' / '+totalSets(db.active)+' sets':'55–60 min'}</span><em></em><span>${ic('layers',16)} ${db.active?db.active.exercises.length:programs(i).length} exercises</span></div>${btn('start',db.active?'Resume workout':'Start workout','btn primary','play',`data-p="${i}"`)}</div></article>`;
 }
 function metricsCard(key,k){
  const weight=key==='weight',m=weight?{name:'Body weight',unit:'kg',color:'purple',icon:'weight'}:METRICS[key];
  const v=weight?latest('weight',k):totals(k)[key],goal=weight?77:db.goals[key],pct=weight?(79.5-(v??79.5))/2.5*100:v/goal*100;
- return `<article class="card metric ${toneClass(m.color)}"><div class="metric-head"><span class="metric-icon">${ic(m.icon,20)}</span><h3>${m.name}</h3>${small('log','plus','Log '+m.name,`data-kind="${weight?'body':key==='steps'?'steps':'meal'}" data-field="${key}"`)}</div><div class="metric-number">${v==null?'—':num(v)} <span>${m.unit}</span></div><div class="metric-target">${weight?'Goal':'Daily goal'} · ${num(goal)} ${m.unit}</div><div class="track"><i style="width:${Math.max(0,Math.min(100,pct))}%"></i></div></article>`;
+ return `<article class="card metric ${toneClass(m.color)}"><div class="metric-head"><span class="metric-icon">${ic(m.icon,20)}</span><h3>${m.name}</h3>${small('log','plus','Log '+m.name,`data-kind="${weight?'body':key==='steps'?'steps':'meal'}" data-field="${key}"`)}</div><div class="metric-number">${v==null?'—':num(v)} <span>${m.unit}</span></div><div class="metric-target" title="Goal · ${num(goal)} ${m.unit}">${weight?'Goal · '+num(goal)+' kg':remaining(v,goal,m.unit)}</div><div class="track"><i style="width:${Math.max(0,Math.min(100,pct))}%"></i></div></article>`;
 }
 function splitCard(i){
  const p=PROGRAM[i],up=i===upcoming();
@@ -1356,12 +1357,15 @@ function splitCard(i){
 function overview(){
  const date=fmtDate(dayKey(),{weekday:'long',month:'long',day:'numeric'});
  return `<div class="page-head today-head"><div><p class="today-date">${date}</p><h1>Today</h1></div>${btn('quick','Quick log','btn light','plus')}</div><div class="hero-grid">${hero()}${weekly()}</div>`+
- section('Daily snapshot')+
+ section('Daily snapshot',btn('goals','Targets','text-btn','settings'))+
  `<div class="metric-grid">${['calories','protein','steps','weight'].map(k=>metricsCard(k,dayKey())).join('')}</div>
  <div class="overview-lower"><section>${section('Training rotation',btn('plan','View plan','text-btn'))}<div class="card split-list">${PROGRAM.map((_,i)=>splitCard(i)).join('')}</div></section>
  <section>${section('Your goal')}<a class="card overview-goal" data-action="navigate" href="./#progress"><div class="goal-top"><span class="goal-icon">${ic('target',22)}</span><h3>Body recomposition</h3>${ic('chevron',16)}</div><div class="goal-line"><span>Target weight</span><strong>77 <small>kg</small></strong></div><div class="goal-line"><span>Target body fat</span><strong>12–13<small>%</small></strong></div></a></section></div>`;
 }
 function render(){
+ if(readError){$('#shell').innerHTML=recoveryView();return}
+ document.body.dataset.view=currentView();
+ document.body.classList.toggle('has-timer',currentView()==='session'&&!!db.active.timer);
  const view=currentView(),label=navs.find(n=>n[0]===view)?.[1]||'Active workout';
  const navItem=([key,name,icon])=>{
   const selected=key===view||(view==='session'&&key==='plan');
@@ -1380,20 +1384,25 @@ function planView(){
  const i=planDay<0?upcoming():planDay,p=PROGRAM[i];
  return head('Training plan','Three full-body sessions with chest priority.','')+
  `<div class="tab-row" role="group" aria-label="Select workout">${PROGRAM.map((x,j)=>btn('pick-day','Full Body '+x.id,'tab '+(i===j?'on':''),'',`data-p="${j}" aria-pressed="${i===j}"`)).join('')}</div>
- <div class="card plan-table"><div class="plan-header"><div class="day-label tone ${p.color}">Session ${p.id}</div><h2>${p.focus}</h2><div class="detail-meta">${ic('clock',16)} 55–60 min <span>·</span> ${countSets(i)} working sets</div></div>
- ${programs(i).map((e,j)=>`<details class="exercise-detail"><summary><span class="row-index">${String(j+1).padStart(2,'0')}</span><span class="ex-title"><strong>${esc(e.choice)}</strong><small>${e.sets} sets × ${range(e)}</small></span><span class="rest-col">${ic('timer',15)} ${restLabel(e)}</span>${ic('down',16)}</summary><div class="ex-info">${e.cue?`<p>${e.cue}</p>`:''}<p>${e.isolation?'0–1':'1–2'} reps in reserve · Rest ${restLabel(e)}${e.pair?' after both movements':''}.</p>${e.alternatives?`<label>Exercise choice<span class="select-field"><select data-choice="${i}-${j}">${[e.name,...e.alternatives].map(n=>`<option ${e.choice===n?'selected':''}>${esc(n)}</option>`).join('')}</select>${ic('down',15)}</span></label>`:''}</div></details>`).join('')}
+ <div class="card plan-table ${p.color}"><div class="plan-header"><div class="day-label tone ${p.color}">Session ${p.id}</div><h2>${p.focus}</h2><div class="detail-meta">${ic('clock',16)} 55–60 min <span>·</span> ${countSets(i)} working sets</div></div>
+ ${programs(i).map((e,j)=>`<details class="exercise-detail"><summary><span class="row-index">${String(j+1).padStart(2,'0')}</span><span class="ex-title"><strong>${esc(e.choice)}</strong><small>${e.sets} sets × ${range(e)}</small></span><span class="rest-col">${ic('timer',15)} ${restLabel(e)}</span>${ic('down',16)}</summary><div class="ex-info">${e.cue?`<p>${esc(e.cue)}</p>`:''}<p>${e.isolation?'0–1':'1–2'} reps in reserve · Rest ${restLabel(e)}${e.pair?' after both movements':''}.</p>${e.alternatives?`<label>Exercise choice<span class="select-field"><select data-choice="${i}-${j}">${[e.name,...e.alternatives].map(n=>`<option ${e.choice===n?'selected':''}>${esc(n)}</option>`).join('')}</select>${ic('down',15)}</span></label>`:''}</div></details>`).join('')}
  <div class="plan-footer">${i===0?`<label class="inline-choice"><input type="checkbox" id="optional-core" ${db.core?'checked':''}> Add 3 optional core sets</label>`:i===2?`<label class="inline-choice">Superset rounds <span class="select-field"><select id="rounds"><option ${db.rounds===2?'selected':''}>2</option><option ${db.rounds===3?'selected':''}>3</option></select>${ic('down',15)}</span></label>`:'<span class="muted">Chest recovery day</span>'}${btn('start',db.active?'Resume active workout':'Start workout','btn primary','play',`data-p="${i}"`)}</div></div>`;
 }
 function dateControl(){return `<label class="date-control">${ic('calendar',16)}<input type="date" aria-label="Log date" id="view-date" value="${selectedDate}" max="${dayKey()}"></label>`}
 function nutritionView(){
  const k=selectedDate,l=entries(k);
  return head('Nutrition & activity','',btn('goals','Daily targets','btn','settings'))+
- section('Daily totals',dateControl())+`<div class="metric-grid">${['calories','protein','carbs','fat'].map(x=>metricsCard(x,k)).join('')}</div>`+
+ section('Daily totals',dateControl())+nutritionPanel(k)+
  section('Movement')+`<div class="movement-grid">${metricsCard('steps',k)}<div class="card cardio-box"><div class="icon-box blue">${ic('walk',24)}</div><div><h3>Easy cardio</h3><p>${num(l.reduce((n,e)=>n+(e.minutes||0),0))} min logged · 25–30 min per session</p></div>${btn('cardio',db.cardio?'Resume timer':'Open timer','btn','timer')}</div></div>`+
+ (deletedEntries.length?`<div class="undo-line" role="status">Removed ${esc(deletedEntries.at(-1).entry.label)} ${btn('undo-remove','Undo','text-btn','repeat')}</div>`:'')+
  section('Daily entries',btn('log','Add entry','btn light','plus','data-kind="meal"'))+`<div class="card">${l.length?l.slice().reverse().map(e=>`<div class="record"><span class="icon-box ${e.kind==='meal'?'lime':'blue'}">${ic(e.kind==='meal'?'nutrition':'walk')}</span><div class="grow"><strong>${esc(e.label)}</strong><small>${e.kind==='meal'?`${num(e.calories)} kcal · ${num(e.protein)} g protein · ${num(e.carbs)} g carbs · ${num(e.fat)} g fat`:e.kind==='steps'?num(e.steps)+' steps':num(e.minutes)+' min'}</small></div>${small('remove-entry','trash','Delete entry',`data-id="${e.id}"`)}</div>`).join(''):empty('nutrition','No entries for this day','Log a meal, add steps, or time a cardio session.')}</div>`;
 }
 function historyView(){
- return head('Session history','Your completed workouts and working sets.')+`<div class="card">${db.history.length?db.history.slice().reverse().map(s=>`<button class="history-row" data-action="history-detail" data-id="${s.id}"><span class="letter ${toneClass(PROGRAM[s.p].color)}">${PROGRAM[s.p].id}</span><span class="grow"><strong>Full Body ${PROGRAM[s.p].id}</strong><small>${fmtDate(s.date,{weekday:'short',day:'numeric',month:'short',year:'numeric'})}</small></span><span>${completed(s)} / ${totalSets(s)} sets</span><span class="hist-time">${clock(s.ms/1000)}</span>${ic('chevron',17)}</button>`).join(''):empty('history','Your logbook starts here','Finish a workout to see your sets, reps, loads, and session time.')}</div>`;
+ const sessions=db.history.filter(s=>!historyDate||s.date===historyDate);
+ return head('Session history','Your completed workouts and working sets.')+
+ `<div class="history-layout">${calendar()}<section>
+ ${section(historyDate?fmtDate(historyDate):'All workouts',historyDate?btn('history-date','Show all','text-btn'):'')}
+ <div class="card">${sessions.length?sessions.reverse().map(s=>`<button class="history-row" data-action="history-detail" data-id="${s.id}"><span class="letter ${toneClass(PROGRAM[s.p].color)}">${PROGRAM[s.p].id}</span><span class="grow"><strong>Full Body ${PROGRAM[s.p].id}</strong><small>${fmtDate(s.date,{weekday:'short',day:'numeric',month:'short',year:'numeric'})}</small></span><span>${completed(s)} / ${totalSets(s)} sets</span><span class="hist-time">${clock(s.ms/1000)}</span>${ic('chevron',17)}</button>`).join(''):empty('history','Your logbook starts here','Finish a workout to see your sets, reps, loads, and session time.')}</div></section></div>`;
 }
 
 
@@ -1403,20 +1412,15 @@ function weekAverages(key){
  for(const x of db.measures){if(x[key]==null)continue;const k=monday(x.date);if(!by.has(k))by.set(k,[]);by.get(k).push(x[key])}
  return [...by].sort((a,b)=>a[0].localeCompare(b[0])).map(([k,arr])=>({k,v:arr.reduce((a,b)=>a+b)/arr.length,n:arr.length}));
 }
-function chart(points,unit){
- if(!points.length)return empty('chart','No measurements yet','Add a measurement to start this trend.');
- const vals=points.map(x=>x.v),lo=Math.floor(Math.min(...vals)-0.5),hi=Math.ceil(Math.max(...vals)+0.5),x0=49,x1=618,y0=20,y1=138;
- const span=Math.max(1,dateObj(points.at(-1).k)-dateObj(points[0].k)),x=p=>x0+(dateObj(p.k)-dateObj(points[0].k))/span*(x1-x0),y=v=>y1-(v-lo)/(hi-lo)*(y1-y0);
- const pt=points.map(p=>x(p)+','+y(p.v)).join(' ');
- return `<svg class="trend" viewBox="0 0 640 175" role="img" aria-label="${MEASURE[measureTab][0]} trend, ${points.length} weekly averages">${[hi,(hi+lo)/2,lo].map(v=>`<path d="M49 ${y(v)}H620" stroke="var(--line)" stroke-dasharray="3 5"/><text x="0" y="${y(v)+4}">${num(v)}</text>`).join('')}<polyline points="${pt}" fill="none" stroke="var(--accent)" stroke-width="2.5"/>${points.map(p=>`<circle cx="${x(p)}" cy="${y(p.v)}" r="4" fill="var(--accent)"><title>Week of ${fmtDate(p.k)} · ${num(p.v)} ${unit}</title></circle>`).join('')}<text x="49" y="166">${fmtDate(points[0].k)}</text>${points.length>1?`<text x="618" y="166" text-anchor="end">${fmtDate(points.at(-1).k)}</text>`:''}</svg>`;
-}
 function progressView(){
- const i=measureTab,points=weekAverages(i),last=points.at(-1),v=latest(i),unit=MEASURE[i][1],prior=db.measures.filter(x=>x[i]!=null&&x.date<=shift(dayKey(),-14)).sort((a,b)=>b.date.localeCompare(a.date))[0];
+ const strength=strengthPanel();
+ const i=measureTab,points=inRange(weekAverages(i)),last=points.at(-1),v=latest(i),unit=MEASURE[i][1],prior=db.measures.filter(x=>x[i]!=null&&x.date<=shift(dayKey(),-14)).sort((a,b)=>b.date.localeCompare(a.date))[0];
  const change=prior&&v!=null?Math.round((v-prior[i])*10)/10:null;
- return head('Body progress','',btn('log','Log measurement','btn primary','plus','data-kind="body"'))+
- `<div class="progress-grid"><div class="card trend-card"><div class="section-head"><h2>Weekly averages</h2>${ic('chart')}</div><div class="tab-row small-tabs">${Object.entries(MEASURE).map(([k,m])=>btn('measure-tab',m[0],'tab '+(i===k?'on':''),'',`data-key="${k}"`)).join('')}</div><div class="metric-number">${last?num(last.v):'—'} <span>${unit}</span></div><p class="muted">${last?`Week of ${fmtDate(last.k)} · ${last.n} ${last.n===1?'entry':'entries'}`:'Weekly average'}</p>${chart(points.slice(-16),unit)}<div class="note-line">${change==null?'Two-week change will appear after a second check-in.':`${change>0?'+':''}${num(change)} ${unit} since your measurement on ${fmtDate(prior.date)}.`}</div></div>
- <div class="card goal-panel"><span class="icon-box lime">${ic('target',22)}</span><h2>Recomp goal</h2><p class="muted">Your 4–6 month plan</p><dl><div><dt>Height</dt><dd>183 cm</dd></div><div><dt>Starting weight</dt><dd>79.5 kg</dd></div><div><dt>Target weight</dt><dd>77 kg</dd></div><div><dt>Starting body fat</dt><dd>16%</dd></div><div><dt>Target body fat</dt><dd>12–13%</dd></div></dl></div></div>`+
- section('Measurements')+`<div class="card scroll-table"><table><thead><tr><th>Date</th><th>Weight</th><th>Waist</th><th>Body fat</th><th></th></tr></thead><tbody>${db.measures.slice().sort((a,b)=>b.date.localeCompare(a.date)).map(m=>`<tr><td>${fmtDate(m.date,{day:'numeric',month:'short',year:'numeric'})}</td>${Object.entries(MEASURE).map(([k,v])=>`<td>${m[k]==null?'—':num(m[k])+' '+v[1]}</td>`).join('')}<td>${small('edit-measure','edit','Edit measurement for '+m.date,`data-date="${m.date}"`)}</td></tr>`).join('')}</tbody></table></div>`;
+ return head('Progress','',btn('log','Log measurement','btn primary','plus','data-kind="body"'))+
+ rangePicker()+
+ `<div class="progress-grid"><div class="card trend-card"><div class="section-head"><h2>Weekly averages</h2>${ic('chart')}</div><div class="tab-row small-tabs">${Object.entries(MEASURE).map(([k,m])=>btn('measure-tab',m[0],'tab '+(i===k?'on':''),'',`data-key="${k}"`)).join('')}</div><div class="metric-number">${last?num(last.v):'—'} <span>${unit}</span></div><p class="muted">${last?`Week of ${fmtDate(last.k)} · ${last.n} ${last.n===1?'entry':'entries'}`:'Weekly average'}</p>${chart(points,unit,MEASURE[i][0]+' weekly average')}<div class="note-line">${change==null?'Compare check-ins once they’re at least two weeks apart.':`${change>0?'+':''}${num(change)} ${unit} since your measurement on ${fmtDate(prior.date)}.`}</div></div>
+ <div class="card goal-panel"><span class="icon-box lime">${ic('target',22)}</span><h2>Recomp goal</h2><p class="muted">Your 4–6 month plan</p><dl><div><dt>Height</dt><dd>183 cm</dd></div><div><dt>Starting weight</dt><dd>79.5 kg</dd></div><div><dt>Target weight</dt><dd>77 kg</dd></div><div><dt>Starting body fat</dt><dd>16%</dd></div><div><dt>Target body fat</dt><dd>12–13%</dd></div></dl>${recompSummary()}</div></div>`+
+ section('Strength')+strength+section('Measurements')+`<div class="card scroll-table"><table><thead><tr><th>Date</th><th>Weight</th><th>Waist</th><th>Body fat</th><th></th></tr></thead><tbody>${db.measures.slice().sort((a,b)=>b.date.localeCompare(a.date)).map(m=>`<tr><td>${fmtDate(m.date,{day:'numeric',month:'short',year:'numeric'})}</td>${Object.entries(MEASURE).map(([k,v])=>`<td>${m[k]==null?'—':num(m[k])+' '+v[1]}</td>`).join('')}<td>${small('edit-measure','edit','Edit measurement for '+m.date,`data-date="${m.date}"`)}</td></tr>`).join('')}</tbody></table></div>`;
 }
 function lastFor(p,j,name){for(const s of [...db.history].reverse()){if(s.p!==p)continue;const e=s.exercises[j];if(e?.choice===name&&e.rows.some(r=>r.done))return e}return null}
 function makeSession(p){
@@ -1436,18 +1440,29 @@ function rowInput(j,k,key,v,label,done){
  const step=(delta)=>small('rep-step',delta>0?'plus':'minus',(delta>0?'Increase ':'Decrease ')+label.toLowerCase()+' for set '+(k+1),`data-ex="${j}" data-k="${k}" data-key="${key}" data-delta="${delta}"`);
  return `<div class="rep-stepper">${step(-1)}${input}${step(1)}</div>`;
 }
+function priorSet(prior,k,pair){
+ const row=prior?.rows[k];
+ if(!row?.done)return '';
+ const last=num(row.kg)+' kg × '+row.reps+(pair?' / '+num(row.kg2)+' kg × '+row.reps2:'');
+ return `<tr class="prior-row"><td colspan="${pair?6:4}">Last time · ${last}</td></tr>`;
+}
 function sessionView(){
  const a=db.active,i=a.index,e=a.exercises[i],p=PROGRAM[a.p],done=completed(a),all=totalSets(a),prior=lastFor(a.p,i,e.choice);
+ const next=e.rows.findIndex(row=>!row.done);
  const guidance=prior?.rows.filter(x=>x.done).length===e.sets&&prior.rows.every(x=>x.reps>=e.reps[1]&&(!e.pair||x.reps2>=e.reps[1]))?'You reached the top of the range last time. Consider adding 2–2.5 kg if form stays crisp.':'';
- return head('Full Body '+p.id,p.focus,btn('finish','Finish workout','btn','check'))+
+ return head('Full Body '+p.id,'',btn('finish','Finish workout','btn','check'))+
  `<div class="session-stats card"><div><span class="eyebrow">Session time</span><strong id="elapsed">${clock(duration(a)/1000)}</strong></div>${small('pause-session',a.running?'pause':'play',a.running?'Pause workout':'Resume workout')}<div class="set-count"><span class="eyebrow">Working sets</span><strong>${done}<small> / ${all}</small></strong></div>${btn('warmup','Warm-up','btn','timer')}</div>
- <label class="exercise-picker">Switch exercise<span class="select-field"><select id="session-exercise" aria-label="Choose exercise">${a.exercises.map((ex,j)=>`<option value="${j}" ${i===j?'selected':''}>${j+1}. ${esc(ex.choice)}${ex.rows.every(r=>r.done)?' ✓':''}</option>`).join('')}</select>${ic('down',15)}</span></label>
+ <div class="exercise-path">${a.exercises.map((ex,j)=>`<button data-action="pick-ex" data-j="${j}" aria-label="Exercise ${j+1}: ${esc(ex.choice)}" aria-current="${i===j?'step':'false'}" class="${ex.rows.every(r=>r.done)?'complete':''}"><span></span></button>`).join('')}</div>
  <div class="session-grid"><div class="card exercise-list"><h3>Exercises</h3>${a.exercises.map((ex,j)=>`<button data-action="pick-ex" data-j="${j}" class="exercise-link ${i===j?'on':''}"><span>${ex.rows.every(r=>r.done)?ic('check',15):String(j+1).padStart(2,'0')}</span><span>${esc(ex.choice)}</span></button>`).join('')}</div>
- <div class="card exercise-work"><span class="day-label tone ${p.color}">Exercise ${i+1} of ${a.exercises.length}</span><h2>${esc(e.choice)}</h2><div class="detail-meta">${e.sets} sets × ${range(e)} · ${e.isolation?'0–1':'1–2'} RIR</div>${e.cue?`<p class="exercise-cue">${e.cue}</p>`:''}
- ${prior?`<div class="prior">Last session · ${prior.rows.filter(r=>r.done).map(r=>num(r.kg)+' kg × '+r.reps+(e.pair?' / '+num(r.kg2)+' kg × '+r.reps2:'')).join(' · ')}</div>`:''}${guidance?`<p class="prior">${guidance}</p>`:''}
- <div class="set-table-wrap"><table class="sets"><thead><tr><th>Set</th><th>${e.pair?'Curl kg':'Load (kg)'}</th><th>Reps</th>${e.pair?'<th>Pushdown kg</th><th>Reps</th>':''}<th>Log</th></tr></thead><tbody>${e.rows.map((r,k)=>`<tr class="${r.done?'logged':''}"><td>${k+1}</td><td>${rowInput(i,k,'kg',r.kg,'Load',r.done)}</td><td>${rowInput(i,k,'reps',r.reps,'Reps',r.done)}</td>${e.pair?`<td>${rowInput(i,k,'kg2',r.kg2,'Pushdown load',r.done)}</td><td>${rowInput(i,k,'reps2',r.reps2,'Pushdown reps',r.done)}</td>`:''}<td><button class="log-set ${r.done?'checked':''}" data-action="set" data-k="${k}" aria-label="${r.done?'Undo':'Log'} set ${k+1}" aria-pressed="${r.done}">${ic('check',18)}</button></td></tr>`).join('')}</tbody></table></div>
+ <div class="card exercise-work ${p.color}">
+ <span class="day-label">Exercise ${i+1} of ${a.exercises.length}</span>
+ <h2>${esc(e.choice)}</h2>
+ <label class="exercise-picker"><span>${esc(e.choice)}</span>${ic('down',20)}
+ <select id="session-exercise" aria-label="Choose exercise">${a.exercises.map((ex,j)=>`<option value="${j}" ${i===j?'selected':''}>${j+1}. ${esc(ex.choice)}${ex.rows.every(r=>r.done)?' ✓':''}</option>`).join('')}</select></label><div class="detail-meta">${e.sets} sets × ${range(e)} · ${e.isolation?'0–1':'1–2'} RIR</div>${e.cue?`<p class="exercise-cue">${esc(e.cue)}</p>`:''}
+ ${guidance?`<p class="prior">${guidance}</p>`:''}
+ <div class="set-table-wrap"><table class="sets"><thead><tr><th>Set</th><th>${e.pair?'Curl kg':'Load (kg)'}</th><th>Reps</th>${e.pair?'<th>Pushdown kg</th><th>Reps</th>':''}<th>Log</th></tr></thead><tbody>${e.rows.map((r,k)=>`<tr class="${r.done?'logged':k===next?'up-next':''}"><td>${k+1}</td><td>${rowInput(i,k,'kg',r.kg,'Load',r.done)}</td><td>${rowInput(i,k,'reps',r.reps,'Reps',r.done)}</td>${e.pair?`<td>${rowInput(i,k,'kg2',r.kg2,'Pushdown load',r.done)}</td><td>${rowInput(i,k,'reps2',r.reps2,'Pushdown reps',r.done)}</td>`:''}<td><button class="log-set ${r.done?'checked':''}" data-action="set" data-k="${k}" aria-label="${r.done?'Undo':'Log'} set ${k+1}" aria-pressed="${r.done}">${ic('check',18)}</button></td></tr>${priorSet(prior,k,e.pair)}`).join('')}</tbody></table></div>
  <div class="work-foot"><span>${ic('timer',16)} Rest ${restLabel(e)}</span>${i<a.exercises.length-1?btn('pick-ex','Next exercise','btn','','data-j="'+(i+1)+'"'):btn('finish','Review workout','btn','check')}</div></div></div>
- <div class="card timer-panel"><span class="icon-box lime">${ic('timer',23)}</span><div class="grow"><span class="eyebrow">${a.timer?.label||'Rest timer'}</span><strong id="rest-clock">${clock(activeTimer(a.timer))}</strong></div>${a.timer?btn('pause-rest',a.timer.end?'Pause':'Resume','btn',a.timer.end?'pause':'play')+btn('add-time','+15s','btn')+btn('skip-rest','Dismiss','text-btn'):btn('rest','Start rest','btn','play')}</div>
+ <div class="card timer-panel ${a.timer?'counting':''}"><span id="time-track" aria-hidden="true"></span><span class="icon-box lime">${ic('timer',23)}</span><div class="grow"><span class="eyebrow">${esc(a.timer?.label||'Rest timer')}</span><strong id="rest-clock">${clock(activeTimer(a.timer))}</strong></div>${a.timer?small('pause-rest',a.timer.end?'pause':'play',a.timer.end?'Pause timer':'Resume timer')+btn('add-time','+15s','btn')+small('skip-rest','close','Dismiss timer'):btn('rest','Start rest','btn','play')}</div>
  <button class="text-btn subdued" data-action="discard">Discard session</button>`;
 }
 function showDialog(title,body,wide=false){
@@ -1486,15 +1501,17 @@ function logDialog(kind='meal',focus='',date=null){
  const k=date||(currentView()==='nutrition'?selectedDate:dayKey()),m=db.measures.find(x=>x.date===k)||{};
  const tabs=`<div class="tab-row small-tabs">${[['meal','Meal'],['steps','Steps'],['body','Body']].map(([key,l])=>btn('log',l,'tab '+(kind===key?'on':''),'',`data-kind="${key}" data-date="${k}"`)).join('')}</div>`;
  let fields='';
- if(kind==='meal')fields=field('label','Meal name','','placeholder="e.g. Lunch" maxlength="80"')+`<div class="form-grid">${['calories','protein','carbs','fat'].map(x=>digit(x,METRICS[x].name+' ('+METRICS[x].unit+')','','placeholder="0" max="20000"')).join('')}</div>`;
+ if(kind==='meal')fields=recentMeals()+field('label','Meal name','','placeholder="e.g. Lunch" maxlength="80"')+`<div class="form-grid">${['calories','protein','carbs','fat'].map(x=>digit(x,METRICS[x].name+' ('+METRICS[x].unit+')','','placeholder="0" max="20000"')).join('')}</div>`;
  else if(kind==='steps')fields=field('steps','Steps to add','','type="number" min="1" step="1" max="200000" placeholder="e.g. 2,000" required')+`<div class="quick-amounts">${[500,1000,2000].map(v=>btn('step-add','+'+num(v),'btn','','data-n="'+v+'"')).join('')}</div><p class="muted">Already logged for this day: ${num(totals(k).steps)} steps.</p>`;
- else fields=`<p class="form-hint">Record your morning weight and measure your waist at the navel. One check-in per day.</p><div class="form-grid">${Object.keys(MEASURE).map(x=>digit(x,MEASURE[x][0]+' ('+MEASURE[x][1]+')',m[x]??'',`min="0.1" max="${x==='bf'?100:700}" placeholder="—"`)).join('')}</div>`;
+ else fields=`<p class="form-hint">One check-in per day. Blank fields keep existing measurements.</p><div class="form-grid">${Object.keys(MEASURE).map(x=>digit(x,MEASURE[x][0]+' ('+MEASURE[x][1]+')',m[x]??'',`min="0.1" max="${x==='bf'?100:700}" placeholder="—"`)).join('')}</div>`;
  showDialog('Quick log',tabs+`<form id="log-form" data-kind="${kind}">${field('date','Date',k,`type="date" required max="${dayKey()}"`)}${fields}${formFoot(kind==='body'?'Save measurement':kind==='steps'?'Add steps':'Log meal')}</form>`);
  if(focus&&kind!=='body')$('#modal').querySelector('[name="'+focus+'"]')?.focus();
 }
 let offlineStatus = 'Checking offline availability…';
 function guide(){
- showDialog('Program guide',`<div class="guide-content"><details open><summary>Training rotation</summary><p>Train A, B, then C with at least one rest day between sessions. A and C begin with seven chest sets each. If you miss a day, resume with the next letter.</p><p>Allow 55–60 minutes for each session.</p></details><details><summary>Warm-up & effort</summary><p>Use 5–7 minutes to prepare. Start with 2–3 minutes of light shoulder mobility, then 2–3 ramp-up sets on your first exercise. For example, try 50% of your working load for 8 reps, then 75% for 4.</p><p>For compounds, finish with 1–2 reps in reserve (RIR). For isolation work, aim for 0–1 RIR with controlled form.</p></details><details><summary>Double progression</summary><p>Start near the bottom of the rep range. Add reps over successive workouts until every set reaches the top. Increase the load by about 2–2.5 kg, then build your reps again.</p></details><details><summary>Nutrition & activity</summary><p>Your plan estimates maintenance at 2,550–2,750 kcal/day and sets a daily target of 2,250–2,400 kcal. Protein target: 160–175 g. Fat: 65–75 g. Fill the remaining calories with roughly 220–260 g of carbs.</p><p>Place some carbs 1–2 hours before training. Aim for 8,000–10,000 daily steps, with 1–2 optional easy cardio sessions of 25–30 minutes on rest days.</p></details><details><summary>Check-ins & adjustments</summary><p>Record morning weight 3–4 times per week after using the bathroom. Review weekly averages, waist at the navel, and press and fly performance every two weeks.</p><p>Your plan aims for an average loss of 0.15–0.25 kg per week. If weight and waist both stay level for three weeks, it suggests reducing the daily target by about 150 kcal or adding 2,000 steps. If loss exceeds 0.4 kg per week and strength is falling, it suggests adding 150 kcal.</p><p>Starting estimates are 12.7 kg fat and 66.8 kg lean mass. At 77 kg and 12.5% body fat, the estimates are 9.6 kg and 67.4 kg.</p></details></div><p class="note-line">Your logs are saved on this device in this copy of Formwork.</p><p id="guide-offline-status" role="status">${offlineStatus}</p>`);
+ showDialog('Program guide',`<div class="guide-content"><details open><summary>Training rotation</summary><p>Train A, B, then C with at least one rest day between sessions. A and C begin with seven chest sets each. If you miss a day, resume with the next letter.</p><p>Allow 55–60 minutes for each session.</p></details><details><summary>Warm-up & effort</summary><p>Use 5–7 minutes to prepare. Start with 2–3 minutes of light shoulder mobility, then 2–3 ramp-up sets on your first exercise. For example, try 50% of your working load for 8 reps, then 75% for 4.</p><p>For compounds, finish with 1–2 reps in reserve (RIR). For isolation work, aim for 0–1 RIR with controlled form.</p></details><details><summary>Double progression</summary><p>Start near the bottom of the rep range. Add reps over successive workouts until every set reaches the top. Increase the load by about 2–2.5 kg, then build your reps again.</p></details><details><summary>Nutrition & activity</summary><p>Your plan estimates maintenance at 2,550–2,750 kcal/day and sets a daily target of 2,250–2,400 kcal. Protein target: 160–175 g. Fat: 65–75 g. Fill the remaining calories with roughly 220–260 g of carbs.</p><p>Place some carbs 1–2 hours before training. Aim for 8,000–10,000 daily steps, with 1–2 optional easy cardio sessions of 25–30 minutes on rest days.</p></details><details><summary>Check-ins & adjustments</summary><p>Record morning weight 3–4 times per week after using the bathroom. Review weekly averages, waist at the navel, and press and fly performance every two weeks.</p><p>Your plan aims for an average loss of 0.15–0.25 kg per week. If weight and waist both stay level for three weeks, it suggests reducing the daily target by about 150 kcal or adding 2,000 steps. If loss exceeds 0.4 kg per week and strength is falling, it suggests adding 150 kcal.</p><p>Starting estimates are 12.7 kg fat and 66.8 kg lean mass. At 77 kg and 12.5% body fat, the estimates are 9.6 kg and 67.4 kg.</p></details></div><p class="note-line">Your log stays on this device.</p>
+ <div class="settings-row">${btn('backups','Local backups','btn','history')}
+ <label>Appearance<select id="appearance">${[['auto','System'],['light','Light'],['dark','Dark']].map(([value,label])=>`<option value="${value}" ${theme===value?'selected':''}>${label}</option>`).join('')}</select></label></div><p id="guide-offline-status" role="status">${offlineStatus}</p>`);
 }
 function goals(){
  showDialog('Daily targets',`<p class="form-hint">Choose the daily values used by your counters.</p><form id="goal-form"><div class="form-grid">${Object.keys(METRICS).map(k=>field(k,METRICS[k].name+' ('+METRICS[k].unit+')',db.goals[k],'type="number" min="1" max="200000" required')+`<span class="range-hint">Plan range<br><b>${METRICS[k].range}</b></span>`).join('')}</div>${formFoot('Save targets')}</form>`);
@@ -1506,18 +1523,25 @@ function cardio(){
  const t=db.cardio;
  showDialog('Easy cardio',t?`<span class="eyebrow">${esc(t.name)}</span><div class="big-clock" id="cardio-clock">${clock(activeTimer(t))}</div><p class="form-hint">Planned duration · ${t.length/60} min</p><div class="quick-amounts">${btn('cardio-pause',t.end?'Pause':'Resume','btn',t.end?'pause':'play')}${btn('cardio-save','Finish & log','btn primary','check')}${btn('cardio-discard','Discard','text-btn')}</div>`:`<form id="cardio-form"><label>Activity<span class="select-field"><select name="name"><option>Incline walking</option><option>Cycling</option><option>Light jogging</option></select>${ic('down',15)}</span></label>${field('minutes','Duration (minutes)',25,'type="number" min="1" max="180" required')}${formFoot('Start cardio timer')}</form>`);
 }
-function timerSet(label,seconds){db.active.timer={label,left:seconds,end:Date.now()+seconds*1000};persist();render()}
+function timerSet(label,seconds){db.active.timer={label,total:seconds,left:seconds,end:Date.now()+seconds*1000};persist();render()}
 function tick(){
+ if(readError)return;
  if(db.active){
  const a=db.active,t=a.timer;if($('#elapsed'))$('#elapsed').textContent=clock(duration(a)/1000);
- if(t?.end&&t.end<=Date.now()){a.timer=null;persist();notify(t.label+' complete');if(currentView()==='session')render();return}
- if($('#rest-clock'))$('#rest-clock').textContent=clock(activeTimer(t));
+ if(t?.end&&t.end<=Date.now()){a.timer=null;persist();navigator.vibrate?.([60,60,60]);notify(t.label+' complete');if(currentView()==='session')render();return}
+ if($('#rest-clock')){
+  $('#rest-clock').textContent=clock(activeTimer(t));
+  $('#time-track').style.width=(t?Math.min(100,activeTimer(t)/Math.max(1,t.total||t.left)*100):0)+'%';
+ }
  }
  if(db.cardio?.end&&!db.cardio.finished&&db.cardio.end<=Date.now()){db.cardio.finished=true;persist();notify('Cardio timer complete · Finish & log to save your session')}
  if($('#cardio-clock')&&db.cardio)$('#cardio-clock').textContent=clock(activeTimer(db.cardio));
 }
-function detail(s){
- showDialog('Full Body '+PROGRAM[s.p].id,`<div class="detail-meta">${fmtDate(s.date)} · ${clock(s.ms/1000)} · ${completed(s)} working sets</div>${s.exercises.filter(e=>e.rows.some(r=>r.done)).map(e=>`<div class="history-ex"><h3>${esc(e.choice)}</h3>${e.rows.map((r,k)=>r.done?`<div><span>Set ${k+1}</span><b>${num(r.kg)} kg × ${r.reps}${e.pair?` / ${num(r.kg2)} kg × ${r.reps2}`:''}</b></div>`:'').join('')}</div>`).join('')}`)
+let finishedId=null;
+function detail(s,justFinished=false){
+ showDialog(justFinished?'Workout complete':'Full Body '+PROGRAM[s.p].id,`
+ <div class="detail-meta">${justFinished?'Full Body '+PROGRAM[s.p].id+' · ':''}${fmtDate(s.date)}${justFinished?' · Next up: Full Body '+PROGRAM[db.next].id:''}</div>
+ ${workoutSummary(s)}${s.exercises.filter(e=>e.rows.some(r=>r.done)).map(e=>`<div class="history-ex"><h3>${esc(e.choice)}</h3>${e.rows.map((r,k)=>r.done?`<div><span>Set ${k+1}</span><b>${num(r.kg)} kg × ${r.reps}${e.pair?` / ${num(r.kg2)} kg × ${r.reps2}`:''}</b></div>`:'').join('')}</div>`).join('')}`)
 }
 
 
@@ -1528,8 +1552,26 @@ function completeSet(k){
  for(const el of inputs){if(!el.checkValidity()||(el.dataset.val.startsWith('reps')&&!el.value)){el.focus();notify('Enter a valid load and rep count for this set.');return}}
  for(const v of (e.pair?['kg','reps','kg2','reps2']:['kg','reps']))r[v]=Number(r[v]||0);
  if(!a.running)a.running=Date.now();
- r.done=true;timerSet('Rest timer',e.rest[0]);notify('Set logged · Rest timer started');
+ r.done=true;timerSet('Rest timer',e.rest[0]);if(!dirty)navigator.vibrate?.(16);
 }
+function pickExercise(j){
+ if(!db?.active?.exercises[j])return;
+ db.active.index=j;
+ persist();render();
+ window.scrollTo(0,0);
+}
+let swipe=null;
+document.addEventListener('touchstart',ev=>{
+ const point=ev.touches[0];
+ swipe=ev.touches.length===1 && point.clientX>28 && point.clientX<innerWidth-28 &&
+   ev.target.closest('.exercise-work') && !ev.target.closest('button,input,select,label,.set-table-wrap') ? point : null;
+},{passive:true});
+document.addEventListener('touchend',ev=>{
+ if(!swipe||!db?.active)return;
+ const dx=ev.changedTouches[0].clientX-swipe.clientX, dy=ev.changedTouches[0].clientY-swipe.clientY;
+ swipe=null;
+ if(Math.abs(dx)>60&&Math.abs(dx)>2*Math.abs(dy))pickExercise(db.active.index-Math.sign(dx));
+},{passive:true});
 function finish(){
  const a=db.active,n=completed(a);
  if(!n){notify('Log at least one working set before finishing.');return}
@@ -1538,8 +1580,21 @@ function finish(){
 function pauseTimer(t){if(t.end){t.left=activeTimer(t);t.end=null}else if(t.left>0){t.end=Date.now()+t.left*1000}}
 document.addEventListener('click',ev=>{
  const el=ev.target.closest('[data-action]');if(!el)return;
- const d=el.dataset,a=db.active,t=a?.timer,action=d.action;
+ const d=el.dataset,a=db?.active,t=a?.timer,action=d.action;
  switch(action){
+ case 'retry-read':location.reload();break;
+ case 'retry-save':if(persist())notify('Changes saved');break;
+ case 'backups':backups();break;
+ case 'backup':
+  if(backupChoices.some(x=>x.slot==='manual')){
+   showDialog('Replace backup?',`<p>This replaces your manual backup with the current log. Your live log stays unchanged.</p><div class="form-foot">${btn('backups','Cancel')}${btn('confirm-backup','Replace backup','btn primary')}</div>`);
+  }else makeBackup();
+  break;
+ case 'confirm-backup':makeBackup();break;
+ case 'restore':
+  showDialog('Restore backup?',`<p>This replaces your entire log, including unfinished sessions. A safety copy of the current log will be kept on this device.</p><div class="form-foot">${btn('backups','Cancel')}${btn('confirm-restore','Restore backup','btn danger','',`data-copy="${d.copy}"`)}</div>`);
+  break;
+ case 'confirm-restore':restoreBackup(backupChoices[d.copy],el);break;
  case 'skip':$('#main').focus();break;
  case 'navigate':
    if (ev.metaKey || ev.ctrlKey || ev.altKey || ev.shiftKey) return;
@@ -1556,13 +1611,33 @@ document.addEventListener('click',ev=>{
  case 'plan':planDay=upcoming();go('plan');break;
  case 'show-day':planDay=Number(d.p);go('plan');break;
  case 'pick-day':planDay=Number(d.p);render();break;
+ case 'trend-range':trendWeeks=Number(d.weeks);render();break;
+ case 'strength-stat':strengthStat=d.key;render();break;
+ case 'month':calendarMonth=monthOffset(Number(d.step));historyDate='';render();break;
+ case 'history-date':historyDate=historyDate===d.date?'':d.date||'';render();break;
  case 'measure-tab':measureTab=d.key;render();break;
  case 'edit-measure':logDialog('body','',d.date);break;
  case 'step-add':{const input=$('[name="steps"]');input.value=Number(input.value||0)+Number(d.n);break}
  case 'remove-entry':showDialog('Delete entry?',`<p>This removes <strong>${esc(db.entries.find(e=>e.id===d.id)?.label)}</strong> from the daily totals.</p><div class="form-foot">${btn('close','Cancel')}${btn('confirm-remove','Delete entry','btn danger','trash',`data-id="${d.id}"`)}</div>`);break;
- case 'confirm-remove':db.entries=db.entries.filter(e=>e.id!==d.id);persist();closeDialog();render();notify('Entry deleted');break;
+ case 'confirm-remove':{
+  const index=db.entries.findIndex(e=>e.id===d.id);
+  if(index<0)break;
+  const [entry]=db.entries.splice(index,1);
+  deletedEntries.push({index,entry});
+  persist();closeDialog();render();
+  break;
+ }
+ case 'undo-remove':{
+  const removed=deletedEntries.pop();
+  if(!removed)break;
+  db.entries.splice(removed.index,0,removed.entry);
+  selectedDate=removed.entry.date;
+  persist();render();
+  if(!dirty)notify('Entry restored');
+  break;
+ }
  case 'start':if(!a){db.active=makeSession(Number(d.p));persist()}go('session');break;
- case 'pick-ex':a.index=Number(d.j);persist();render();break;
+ case 'pick-ex':pickExercise(Number(d.j));break;
  case 'set':completeSet(Number(d.k));break;
  case 'rep-step':{const r=a.exercises[Number(d.ex)].rows[Number(d.k)];if(!r.done){r[d.key]=Math.max(1,Math.min(1000,Number(r[d.key]||0)+Number(d.delta)));persist();const input=el.closest('.rep-stepper').querySelector('input');input.value=r[d.key]}break}
  case 'pause-session':
@@ -1572,26 +1647,35 @@ document.addEventListener('click',ev=>{
  case 'rest':{
  const e=a.exercises[a.index];showDialog('Rest timer',`<form id="rest-form"><p class="form-hint">Programmed rest · ${restLabel(e)}</p>${field('seconds','Duration (seconds)',e.rest[0],'type="number" min="1" max="3600" required')}${formFoot('Start timer')}</form>`);break}
  case 'pause-rest':if(t){pauseTimer(t);delete t.sessionPaused;persist();render()}break;
- case 'add-time':if(t){if(t.end)t.end+=15000;else t.left+=15;persist();tick()}break;
+ case 'add-time':if(t){t.total=(t.total||t.left)+15;if(t.end)t.end+=15000;else t.left+=15;persist();tick()}break;
  case 'skip-rest':a.timer=null;persist();render();break;
  case 'finish':finish();break;
- case 'save-session':if(a&&completed(a)){const s={...a,ms:duration(a),date:dayKey(),running:null,timer:null};db.history.push(s);db.next=(a.p+1)%3;db.active=null;planDay=-1;persist();closeDialog();go('history');notify('Workout saved · Full Body '+PROGRAM[db.next].id+' is up next')}break;
+ case 'save-session':if(a&&completed(a)){const s={...a,ms:duration(a),date:dayKey(),running:null,timer:null};db.history.push(s);db.next=(a.p+1)%3;db.active=null;planDay=-1;persist();closeDialog();historyDate='';calendarMonth='';if(!dirty)finishedId=s.id;go('history')}break;
  case 'discard':showDialog('Discard this session?',`<p>Your unfinished set log and timers will be cleared.</p><div class="form-foot">${btn('close','Keep workout')}${btn('confirm-discard','Discard workout','btn danger')}</div>`);break;
- case 'confirm-discard':db.active=null;persist();closeDialog();go('overview');notify('Session discarded');break;
+ case 'confirm-discard':db.active=null;persist();closeDialog();go('overview');if(!dirty)notify('Session discarded');break;
  case 'history-detail':{const s=db.history.find(h=>h.id===d.id);if(s)detail(s);break}
  case 'cardio':cardio();break;
  case 'cardio-pause':if(db.cardio){pauseTimer(db.cardio);persist();cardio()}break;
- case 'cardio-save':{const c=db.cardio;if(!c)break;const mins=Math.round((c.length-activeTimer(c))/6)/10;if(mins<0.1){notify('Log at least 6 seconds of activity first.');break}db.entries.push({id:id(),date:c.date,kind:'cardio',label:c.name,minutes:mins});db.cardio=null;persist();closeDialog();render();notify('Cardio logged');break}
+ case 'cardio-save':{const c=db.cardio;if(!c)break;const mins=Math.round((c.length-activeTimer(c))/6)/10;if(mins<0.1){notify('Log at least 6 seconds of activity first.');break}db.entries.push({id:id(),date:c.date,kind:'cardio',label:c.name,minutes:mins});db.cardio=null;persist();closeDialog();render();if(!dirty)notify('Cardio logged');break}
  case 'cardio-discard':showDialog('Discard cardio timer?',`<p>Your current cardio session will be cleared.</p><div class="form-foot">${btn('cardio','Keep timer')}${btn('confirm-cardio-discard','Discard timer','btn danger')}</div>`);break;
  case 'confirm-cardio-discard':db.cardio=null;persist();closeDialog();render();break;
  }
 });
 document.addEventListener('input',ev=>{
- const d=ev.target.dataset;if(d.val&&db.active){db.active.exercises[Number(d.ex)].rows[Number(d.row)][d.val]=ev.target.value;persist()}
+ const d=ev.target.dataset;if(d.val&&db?.active){db.active.exercises[Number(d.ex)].rows[Number(d.row)][d.val]=ev.target.value;persist()}
 });
 document.addEventListener('change',ev=>{
  const el=ev.target;
- if(el.id==='session-exercise'&&db.active){db.active.index=Number(el.value);persist();render()}
+ if(el.id==='recent-meal'&&el.value!==''){
+  const meal=db.entries[Number(el.value)];
+  for(const key of ['label','calories','protein','carbs','fat'])el.form.elements[key].value=meal[key];
+ }
+ if(el.id==='lift-name'){liftName=el.value;render()}
+ if(el.id==='appearance'){
+  theme=el.value;applyTheme();
+  try{localStorage.setItem('formwork.theme',theme)}catch{notify('Theme changed for this session only.')}
+ }
+ if(el.id==='session-exercise'&&db?.active){pickExercise(Number(el.value))}
  if(el.id==='view-date'){if(el.value&&el.value<=dayKey())selectedDate=el.value;render()}
  if(el.id==='optional-core'){db.core=el.checked;persist();render()}
  if(el.id==='rounds'){db.rounds=Number(el.value);persist();render()}
@@ -1605,22 +1689,47 @@ document.addEventListener('submit',ev=>{
  if(kind==='body'){
  const vals=Object.fromEntries(Object.keys(MEASURE).filter(t=>data[t]!=='').map(t=>[t,Number(data[t])]));
  if(!Object.keys(vals).length){notify('Enter at least one measurement.');return}
- db.measures=db.measures.filter(x=>x.date!==k).concat({date:k,...vals});
+ const previous=db.measures.find(x=>x.date===k);
+ db.measures=db.measures.filter(x=>x.date!==k).concat({...previous,date:k,...vals});
  }else if(kind==='meal'){
  const vals=Object.fromEntries(['calories','protein','carbs','fat'].map(x=>[x,Number(data[x]||0)]));
  if(!Object.values(vals).some(v=>v>0)){notify('Add calories or at least one macro.');return}
  db.entries.push({id:id(),kind,date:k,label:data.label.trim()||'Meal',...vals});
  }else db.entries.push({id:id(),kind,date:k,label:'Steps',steps:Number(data.steps)});
  if(currentView()==='nutrition')selectedDate=k;
- persist();closeDialog();render();notify(kind==='body'?'Measurement saved':kind==='meal'?'Meal logged':'Steps added');
- }else if(f.id==='goal-form'){for(const k of Object.keys(METRICS))db.goals[k]=Number(data[k]);persist();closeDialog();render();notify('Daily targets updated')}
- else if(f.id==='schedule-form'){db.schedule=Number(data.schedule);persist();closeDialog();render();notify('Schedule updated')}
+ persist();closeDialog();render();if(!dirty)notify(kind==='body'?'Measurement saved':kind==='meal'?'Meal logged':'Steps added');
+ }else if(f.id==='goal-form'){for(const k of Object.keys(METRICS))db.goals[k]=Number(data[k]);persist();closeDialog();render();if(!dirty)notify('Daily targets updated')}
+ else if(f.id==='schedule-form'){db.schedule=Number(data.schedule);persist();closeDialog();render();if(!dirty)notify('Schedule updated')}
  else if(f.id==='warmup-form'||f.id==='rest-form'){closeDialog();timerSet(f.id==='warmup-form'?'Warm-up':'Rest timer',f.id==='warmup-form'?Number(data.minutes)*60:Number(data.seconds))}
  else if(f.id==='cardio-form'){const len=Number(data.minutes)*60;db.cardio={name:data.name,length:len,left:len,end:Date.now()+len*1000,date:dayKey()};persist();render();cardio()}
 });
-window.addEventListener('hashchange',()=>{closeDialog();render();window.scrollTo(0,0)});
-window.addEventListener('storage',e=>{if(e.key===KEY&&e.newValue){try{db=JSON.parse(e.newValue);closeDialog();render()}catch{}}});
+window.addEventListener('hashchange',()=>{
+ closeDialog();render();window.scrollTo(0,0);
+ if(finishedId&&!readError&&currentView()==='history'){
+  const saved=db.history.find(s=>s.id===finishedId);
+  if(saved)detail(saved,true);
+ }
+ finishedId=null;
+});
+window.addEventListener('storage',e=>{
+ if(e.key!==KEY&&e.key!==null)return;
+ if(dirty){storageProblem('Unsaved changes here. Make a backup before reloading the other log.');return}
+ if(readError)return;
+ try {
+  const raw=localStorage.getItem(KEY);
+  if(raw===savedRaw)return;
+  db=parseLog(raw);
+  savedRaw=raw;
+  $('#storage-status').hidden=true;
+  deletedEntries=[];
+  closeDialog();
+  render();
+ }catch{
+  storageProblem('The stored log is unavailable. Back up this copy before reloading.');
+ }
+});
 window.addEventListener('pageshow',tick);
+loadLog();
 let shownDay=dayKey();
 setInterval(()=>{if(shownDay!==dayKey()){if(selectedDate===shownDay)selectedDate=dayKey();shownDay=dayKey();render()}else tick()},400);
 render();
@@ -1689,7 +1798,6 @@ async function setUpOfflineMode() {
       return;
     }
     updateOfflineStatus('Ready offline', true);
-    if (!startedControlled && !$('#modal').open) notify('Ready offline');
   } catch {
     updateOfflineStatus(retryMessage);
   }
