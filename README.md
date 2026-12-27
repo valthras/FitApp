@@ -2,19 +2,22 @@
 
 FitApp appears on the Home Screen as **Formwork**. Use it to log strength workouts, meals, steps, cardio and body measurements, resume unfinished sessions and review progress.
 
-**Your logs stay on the device.** The app has no account system, cloud sync or automatic backup. Clearing the app’s local data can erase the only copy of your history.
+**Your logs stay on the device.** There are no accounts or cloud sync. Clearing site data or uninstalling the app may erase your log and all local backups.
 
 ## How the app works
 
 FitApp is a static progressive web app with no build step. Open the HTTPS site while online and check for **Ready offline** in the Program guide before relying on it offline.
 
-- [index.html](index.html) contains the HTML, CSS and JavaScript for the screens, training plan, timers and storage logic.
+- [index.html](index.html) contains the HTML, CSS and JavaScript for the screens, training plan and timers.
+- [storage.js](storage.js) handles log validation, writes, backups and recovery.
+- [insights.js](insights.js) derives workout, nutrition and measurement summaries from the log.
+- [refresh.css](refresh.css) styles the dashboard, focus view, charts and calendar.
 - [manifest.json](manifest.json) defines the Home Screen name, icons, app identity and launch URL.
 - [sw.js](sw.js) caches the app files for offline use. This cache cannot restore a lost log.
 
 ## Data storage
 
-At startup, the app reads one `localStorage` key, **`formwork.log.v1`**, and parses the JSON into an object called `db`. Each call to `persist()` saves the entire object back to that key.
+The log lives under **`formwork.log.v1`** in `localStorage`. Formwork reads the JSON into `db` and writes the whole object back on each save. The appearance setting uses a separate `formwork.theme` key.
 
 | Field in `db` | What it stores |
 | --- | --- |
@@ -31,7 +34,21 @@ At startup, the app reads one `localStorage` key, **`formwork.log.v1`**, and par
 | `cardio` | Current cardio activity and timer state |
 | `start` | Date the local log was initialized |
 
-Saving a workout moves it from `active` to `history` and advances `next`. Saving a body measurement replaces that date’s record, so a field left blank can remove a previous value for that day.
+Saving a workout moves it from `active` to `history` and advances `next`. A measurement updates only the fields you fill in for that date. After deleting a nutrition or activity entry, use **Undo** in Nutrition before reloading.
+
+## Local backups and recovery
+
+Open **Program guide → Local backups → Create backup** to save a snapshot in this installation’s IndexedDB. Replacing a manual backup requires confirmation. Restoring a snapshot replaces the whole log, including unfinished sessions. Formwork first saves a safety copy in the **Before restore** slot. Each restore updates that slot. Unreadable originals are retained separately in the same database.
+
+If your log cannot be opened, Formwork blocks editing and leaves the original in place. Check storage permissions, then retry or choose a saved backup. If saving fails, keep the app open. Use **Retry** after freeing space or save a local backup before leaving. Avoid editing in multiple tabs. A stale copy cannot automatically merge with a newer log.
+
+## Using the new views
+
+- During a workout, tap a progress segment or swipe across the exercise instructions to switch exercises. The active timer stays visible. On small screens tap the Formwork logo to return to Today.
+- In Nutrition, choose a recent meal in Quick log to prefill the editable form. The seven-day average includes days with meal entries through the selected date.
+- In Progress, choose a date range and move the slider to inspect each point. Strength uses the best daily load or an estimated one-rep max from loaded sets of up to ten reps. Exercise variants are tracked separately. Weekly sets count one primary group per movement, including both halves of a superset.
+- In History, select a training day or open a session to see logged sets, volume and records. Volume sums load times reps as entered, without doubling unilateral sets or guessing body weight.
+- In Program guide, choose System, Light or Dark under Appearance.
 
 ## Privacy and updates
 
@@ -40,14 +57,11 @@ Saving a workout moves it from `active` to `history` and advances `next`. Saving
 - Keep the installed app’s origin (protocol, host and port), storage key and data format compatible with existing logs. A different origin has separate local storage.
 - Preserve the link between saved records and the training plan. For example, history uses a workout’s position in `PROGRAM` to display its label. Swapping A and B in that array can relabel old workouts even if the stored JSON stays identical.
 
-## Known limitations
-
-- If reading or parsing the saved log fails at startup, the app tries to save defaults. A successful write can overwrite the existing log.
-- If a write fails, a storage warning can appear alongside a success message. The latest changes may exist only in memory.
-
 ## How to verify an update
 
 Use a separate test installation with synthetic data. Never test against a real log.
+
+Run `python3 tests/upgrade.py` with Python Playwright, Chromium and Git history containing version `4526a97`. The test serves that version on a temporary loopback origin, seeds a synthetic log and upgrades the worker in place. It also checks offline writes, recovery, analytics and responsive layouts. For manual checks on a Home Screen install, follow these steps.
 
 1. On the current version, save a workout, a meal, steps, cardio and a measurement. Change a target and an exercise choice, then leave another workout unfinished.
 2. Load the proposed version in the same test installation at the same origin. Keep its storage intact and confirm the new version is running.

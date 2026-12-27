@@ -1,0 +1,316 @@
+"""Run with python3 tests/upgrade.py, Playwright and system Chromium.
+Uses an ephemeral loopback origin and fresh browser profiles. No real log is read.
+"""
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+import mimetypes
+from pathlib import Path
+import shutil
+import subprocess
+from threading import Thread
+
+from playwright.sync_api import sync_playwright, expect
+
+
+ROOT = Path(__file__).resolve().parents[1]
+KEY = 'formwork.log.v1'
+FILES = {'index.html', 'sw.js', 'manifest.json', 'icon-180.png', 'icon-192.png',
+         'icon-512.png', 'storage.js', 'insights.js', 'refresh.css'}
+BASE = '4526a97b5709508a5fd6191f1a6341e68e6f37f8'
+old_files = {file: subprocess.check_output(['git', 'show', f'{BASE}:{file}'], cwd=ROOT)
+             for file in ('index.html', 'sw.js')}
+requests = []
+
+
+class Host(BaseHTTPRequestHandler):
+    legacy = True
+
+    def do_GET(self):
+        requests.append((self.command, self.path))
+        name = self.path[1:] or 'index.html'
+        if name not in FILES:
+            self.send_error(404)
+            return
+        data = old_files[name] if self.legacy and name in old_files else (ROOT / name).read_bytes()
+        self.send_response(200)
+        self.send_header('Content-Type', mimetypes.guess_type(name)[0])
+        self.send_header('Cache-Control', 'no-store')
+        self.end_headers()
+        self.wfile.write(data)
+
+    def log_message(self, *_):
+        pass
+
+
+def raw(page):
+    return page.evaluate('key => localStorage.getItem(key)', KEY)
+
+
+def action(page, name):
+    page.locator(f'[data-action="{name}"]:visible').first.click()
+
+
+def enter(page, name, value):
+    page.locator(f'#modal [name="{name}"]').fill(str(value))
+
+
+def submit(page):
+    page.locator('#modal [type=submit]').click()
+
+
+def add_steps(page):
+    page.locator('main [data-action=log][data-kind=steps]').click()
+    enter(page, 'steps', 743)
+    submit(page)
+
+
+def seed(page):
+    action(page, 'quick')
+    enter(page, 'label', 'Synthetic <meal> & oats')
+    for key, value in dict(calories=450, protein=32, carbs=49, fat=14).items():
+        enter(page, key, value)
+    submit(page)
+    add_steps(page)
+    page.locator('main [data-action=log][data-kind=body]').click()
+    enter(page, 'waist', 83)
+    enter(page, 'weight', 78)
+    submit(page)
+    page.goto(url + '#nutrition')
+    action(page, 'goals')
+    enter(page, 'protein', 180)
+    submit(page)
+    action(page, 'cardio')
+    submit(page)
+    # Advance only the disposable cardio timer.
+    page.evaluate('db.cardio.end -= 600000')
+    action(page, 'cardio-save')
+    page.goto(url + '#plan')
+    page.locator('.exercise-detail').nth(2).locator('summary').click()
+    page.locator('[data-choice="0-2"]').select_option(label='Leg press')
+    action(page, 'start')
+    page.locator('.sets input').first.fill('24')
+    action(page, 'set')
+    action(page, 'finish')
+    action(page, 'save-session')
+    page.wait_for_url('**/#history')
+    page.goto(url + '#overview')
+    action(page, 'start')
+    page.locator('.sets input').first.fill('51.5')
+    action(page, 'set')
+    action(page, 'pause-session')
+    page.locator('[data-row="1"][data-val="kg"]').fill('52.25')
+    data = json.loads(raw(page))
+    assert data['history'][0]['exercises'][2]['choice'] == 'Leg press'
+    assert data['active']['p'] == 1 and data['active']['timer']['sessionPaused']
+    assert data['goals']['protein'] == 180
+    assert [entry['kind'] for entry in data['entries']] == ['meal', 'steps', 'cardio']
+    return raw(page)
+
+
+def upgrade(page):
+    page.goto(url)
+    page.wait_for_function('navigator.serviceWorker.controller && offlineStatus === "Ready offline"')
+    before = seed(page)
+    Host.legacy = False
+    page.evaluate("""async () => {
+        const registration = await navigator.serviceWorker.ready;
+        const changed = new Promise(resolve =>
+            navigator.serviceWorker.addEventListener('controllerchange', () => resolve(true), {once:true}));
+        await registration.update();
+        return Promise.race([changed, new Promise(resolve => setTimeout(resolve, 8000))]);
+    }""")
+    page.reload()
+    expect(page.locator('.exercise-path')).to_be_visible()
+    assert raw(page) == before
+    assert page.locator('[data-row="1"][data-val="kg"]').input_value() == '52.25'
+    expect(page.locator('.timer-panel.counting')).to_be_in_viewport()
+    page.wait_for_function('offlineStatus === "Ready offline"')
+    page.context.set_offline(True)
+    response = page.reload()
+    assert response.from_service_worker and not page.evaluate('navigator.onLine')
+    assert raw(page) == before
+    expect(page.locator('.timer-panel.counting')).to_be_in_viewport()
+    print('PASS same-origin worker update, unchanged legacy log, offline reload and resume')
+    return before
+
+
+def on_device(page, before):
+    action(page, 'guide')
+    page.locator('#appearance').select_option('dark')
+    action(page, 'backups')
+    action(page, 'backup')
+    expect(page.get_by_text('Backup saved on this device.')).to_be_visible()
+    action(page, 'close')
+    page.goto(url + '#nutrition')
+    expect(page.locator('.week-note')).to_contain_text('450 kcal')
+    action(page, 'log')
+    page.locator('#recent-meal').select_option(index=1)
+    submit(page)
+    expect(page.locator('.week-note')).to_contain_text('900 kcal')
+    after = raw(page)
+    action(page, 'remove-entry')
+    action(page, 'confirm-remove')
+    assert raw(page) == before
+    action(page, 'undo-remove')
+    assert raw(page) == after
+    page.reload()
+    assert raw(page) == after
+    expect(page.locator('html')).to_have_attribute('data-theme','dark')
+    action(page, 'guide')
+    action(page, 'backups')
+    action(page, 'restore')
+    action(page, 'confirm-restore')
+    expect(page.locator('#modal')).not_to_be_visible()
+    assert raw(page) == before
+    assert page.evaluate("async () => (await snapshotStore('readonly', s=>s.get('previous'))).raw") == after
+    page.goto(url+'#progress')
+    action(page, 'edit-measure')
+    enter(page, 'weight', '')
+    enter(page, 'waist', 81)
+    submit(page)
+    measure = json.loads(raw(page))['measures'][0]
+    assert measure['weight'] == 78 and measure['waist'] == 81
+    print('PASS offline meal repeat, delete and undo, partial check-in, backup and restore, theme')
+    page.goto(url+'#overview')
+    saved = raw(page)
+    page.evaluate("""() => {
+        window.originalSave=Storage.prototype.setItem;
+        Storage.prototype.setItem=()=>{throw new DOMException('test','QuotaExceededError')};
+    }""")
+    add_steps(page)
+    assert raw(page) == saved
+    expect(page.locator('#storage-status')).to_be_visible()
+    assert not page.locator('#notice.show').count()
+    page.evaluate('() => {Storage.prototype.setItem=window.originalSave}')
+    action(page, 'retry-save')
+    expect(page.locator('#storage-status')).not_to_be_visible()
+    assert len(json.loads(raw(page))['entries']) == 4
+    for invalid in ['{}', 'null', '{broken']:
+        page.evaluate('([k,value])=>localStorage.setItem(k,value)',[KEY,invalid])
+        page.reload()
+        expect(page.get_by_text('Log unavailable')).to_be_visible()
+        assert raw(page) == invalid
+    action(page, 'backups')
+    action(page, 'restore')
+    action(page, 'confirm-restore')
+    expect(page.locator('#modal')).not_to_be_visible()
+    assert raw(page) == before
+    assert page.evaluate("""async () => (await snapshotStore('readonly', s=>s.getAll()))
+                         .some(c=>c.raw==='{broken')""")
+    print('PASS failed write and retry, unreadable log protection and confirmed recovery')
+
+
+def training(page):
+    page.goto(url+'#session')
+    action(page, 'pause-session')
+    action(page, 'add-time')
+    action(page, 'pause-rest')
+    action(page, 'skip-rest')
+    action(page, 'finish')
+    action(page, 'save-session')
+    expect(page.locator('.session-summary')).to_contain_text('309 kg')
+    action(page, 'close')
+    action(page, 'history-date')
+    assert page.locator('.history-row').count() == 2
+    action(page, 'month')
+    page.goto(url+'#overview')
+    action(page, 'start')
+    page.locator('#session-exercise').select_option('5')
+    page.locator('[data-val=kg]').first.fill('12')
+    page.locator('[data-val=kg2]').first.fill('31')
+    action(page,'set')
+    action(page,'finish')
+    action(page,'save-session')
+    expect(page.locator('.session-summary')).to_contain_text('430 kg')
+    action(page, 'close')
+    page.goto(url+'#overview')
+    action(page,'start')
+    expect(page.locator('.prior-row')).to_contain_text('24 kg')
+    page.locator('.sets input').first.fill('26')
+    action(page,'set')
+    action(page,'finish')
+    action(page,'save-session')
+    expect(page.locator('#modal')).to_contain_text('Load record')
+    action(page, 'close')
+    page.goto(url+'#progress')
+    page.locator('[data-key=max]').click()
+    expect(page.locator('.trend-card').last).to_contain_text('31.2 kg')
+    page.locator('#lift-name').select_option(label='Cable tricep pushdown')
+    expect(page.locator('.trend-card').last).to_contain_text('41.3 kg')
+    expect(page.locator('.group-row').filter(has_text='Biceps')).to_contain_text('1')
+    expect(page.locator('.group-row').filter(has_text='Triceps')).to_contain_text('1')
+    print('PASS timer, calendar, prior sets, volume, records, supersets and strength estimates')
+
+
+def trends_and_layout(page):
+    page.evaluate("""() => {
+        for(const [days,weight] of [[7,77],[21,79],[120,81]]){
+            const date=shift(dayKey(),-days);
+            db.measures.push({date,weight});
+            const session=makeSession(0);
+            Object.assign(session,{date,ms:3000000,running:null});
+            Object.assign(session.exercises[0].rows[0],{done:true,kg:22,reps:9});
+            db.history.unshift(session);
+        }
+        persist();
+        render();
+    }""")
+    page.locator('#lift-name').select_option(label='Low-incline dumbbell press')
+    expect(page.locator('.trend-summary')).to_contain_text('+4 kg')
+    page.locator('[data-weeks="4"]').click()
+    slider = page.locator('.plot input').first
+    expect(slider).to_have_attribute('max','2')
+    slider.press('Home')
+    expect(page.locator('.plot output').first).to_contain_text('79 kg')
+    page.locator('[data-weeks="0"]').click()
+    expect(slider).to_have_attribute('max','3')
+    for width in [320,390,636,768,1440]:
+        page.set_viewport_size(dict(width=width,height=844))
+        for view in ['overview','nutrition','progress','plan','history']:
+            page.goto(url+'#'+view)
+            page.wait_for_function('v=>document.body.dataset.view===v',arg=view)
+            assert page.evaluate("""() => [...document.querySelectorAll('html,main,.metric,.page-head,.card')]
+              .every(el=>el.scrollWidth <= el.clientWidth+3)"""), (width,view)
+    print('PASS range selection, chart values, 14-day comparisons and page widths')
+
+
+def denied_storage(browser):
+    context = browser.new_context()
+    page = context.new_page()
+    page.goto(url)
+    saved = raw(page)
+    page.add_init_script("""Storage.prototype.getItem = () => {
+        throw new DOMException('test', 'SecurityError');
+    };""")
+    page.reload()
+    expect(page.get_by_text('Log unavailable')).to_be_visible()
+    other = context.new_page()
+    other.goto(url)
+    assert raw(other)==saved
+    context.close()
+    print('PASS denied reads leave original storage intact')
+
+
+if __name__ == '__main__':
+    with ThreadingHTTPServer(('127.0.0.1',0), Host) as server, sync_playwright() as pw:
+        Thread(target=server.serve_forever,daemon=True).start()
+        url = f'http://127.0.0.1:{server.server_port}/'
+        browser = pw.chromium.launch(executable_path=shutil.which('chromium'))
+        context = browser.new_context(reduced_motion='reduce',viewport={'width':390,'height':844})
+        context.set_default_timeout(5000)
+        errors, traffic = [], []
+        context.on('request',lambda r: traffic.append((r.method,r.url,r.post_data)))
+        page = context.new_page()
+        page.on('pageerror',lambda error: errors.append(str(error)))
+        before = upgrade(page)
+        on_device(page,before)
+        training(page)
+        trends_and_layout(page)
+        denied_storage(browser)
+        assert not errors, errors
+        assert all(m=='GET' and path[1:] in FILES|{''} for m,path in requests)
+        assert all(m=='GET' and u in {url+f for f in FILES|{''}} and not body
+                   for m,u,body in traffic)
+        print('PASS only static file requests, no page errors')
+        browser.close()
+        server.shutdown()
