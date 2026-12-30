@@ -23,7 +23,7 @@ function nutritionPanel(date) {
     </button>`;
   }).join('');
   return `<section class="card nutrition-panel">
-    <div class="energy orange">
+    <div class="energy pink">
       <div class="dial" style="--pct:${percent}%"><div>${ic('flame',22)}
         <strong>${num(today.calories)}</strong><small>kcal eaten</small></div></div>
       <div><h2>${remaining(today.calories,target,'kcal')}</h2>
@@ -128,9 +128,9 @@ function strengthPanel() {
       ${chart(points,'kg',estimated?'Estimated one-rep max':'Best load')}
       <p class="note-line">${estimated?'Epley estimate for loaded sets of 2–10 reps. Singles use the actual load.':'Highest logged load per day for this exercise.'}</p>
     </section>
-    <section class="card goal-panel"><span class="icon-box purple">${ic('barbell',23)}</span><h2>Sets this week</h2>
+    <section class="card goal-panel"><span class="icon-box lime">${ic('barbell',23)}</span><h2>Sets this week</h2>
       <p class="muted">By primary muscle group · since ${fmtDate(start)}</p>
-      ${[...groups].sort((a,b)=>b[1]-a[1]).map(([group,n])=>`<div class="group-row purple"><span>${group}</span>
+      ${[...groups].sort((a,b)=>b[1]-a[1]).map(([group,n])=>`<div class="group-row lime"><span>${group}</span>
         <span class="track"><i style="width:${100*n/maxSets}%"></i></span><b>${n}</b></div>`).join('') || '<p class="prior">No completed workouts this week.</p>'}
     </section></div>`;
 }
