@@ -1397,11 +1397,21 @@ function nutritionView(){
  (deletedEntries.length?`<div class="undo-line" role="status">Removed ${esc(deletedEntries.at(-1).entry.label)} ${btn('undo-remove','Undo','text-btn','repeat')}</div>`:'')+
  section('Daily entries',btn('log','Add entry','btn light','plus','data-kind="meal"'))+`<div class="card">${l.length?l.slice().reverse().map(e=>`<div class="record"><span class="icon-box ${e.kind==='meal'?'lime':'blue'}">${ic(e.kind==='meal'?'nutrition':'walk')}</span><div class="grow"><strong>${esc(e.label)}</strong><small>${e.kind==='meal'?`${num(e.calories)} kcal · ${num(e.protein)} g protein · ${num(e.carbs)} g carbs · ${num(e.fat)} g fat`:e.kind==='steps'?num(e.steps)+' steps':num(e.minutes)+' min'}</small></div>${small('remove-entry','trash','Delete entry',`data-id="${e.id}"`)}</div>`).join(''):empty('nutrition','No entries for this day','Log a meal, add steps, or time a cardio session.')}</div>`;
 }
+const deletedWorkouts=[];
+function resetHistoryView(){
+ deletedWorkouts.length=0;
+ historyDate=calendarMonth='';
+}
 function historyView(){
+ const removed=deletedWorkouts.at(-1)?.session;
  const sessions=db.history.filter(s=>!historyDate||s.date===historyDate);
  return head('Session history','Your completed workouts and working sets.')+
  `<div class="history-layout">${calendar()}<section>
  ${section(historyDate?fmtDate(historyDate):'All workouts',historyDate?btn('history-date','Show all','text-btn'):'')}
+ ${removed?`<div class="undo-line" role="status">
+   <span>Deleted Full Body ${PROGRAM[removed.p].id} · ${fmtDate(removed.date)}</span>
+   ${btn('undo-workout','Undo','text-btn','repeat')}
+ </div>`:''}
  <div class="card">${sessions.length?sessions.reverse().map(s=>`<button class="history-row" data-action="history-detail" data-id="${s.id}"><span class="letter ${toneClass(PROGRAM[s.p].color)}">${PROGRAM[s.p].id}</span><span class="grow"><strong>Full Body ${PROGRAM[s.p].id}</strong><small>${fmtDate(s.date,{weekday:'short',day:'numeric',month:'short',year:'numeric'})}</small></span><span>${completed(s)} / ${totalSets(s)} sets</span><span class="hist-time">${clock(s.ms/1000)}</span>${ic('chevron',17)}</button>`).join(''):empty('history','Your logbook starts here','Finish a workout to see your sets, reps, loads, and session time.')}</div></section></div>`;
 }
 
@@ -1541,9 +1551,46 @@ let finishedId=null;
 function detail(s,justFinished=false){
  showDialog(justFinished?'Workout complete':'Full Body '+PROGRAM[s.p].id,`
  <div class="detail-meta">${justFinished?'Full Body '+PROGRAM[s.p].id+' · ':''}${fmtDate(s.date)}${justFinished?' · Next up: Full Body '+PROGRAM[db.next].id:''}</div>
- ${workoutSummary(s)}${s.exercises.filter(e=>e.rows.some(r=>r.done)).map(e=>`<div class="history-ex"><h3>${esc(e.choice)}</h3>${e.rows.map((r,k)=>r.done?`<div><span>Set ${k+1}</span><b>${num(r.kg)} kg × ${r.reps}${e.pair?` / ${num(r.kg2)} kg × ${r.reps2}`:''}</b></div>`:'').join('')}</div>`).join('')}`)
+ ${workoutSummary(s)}${s.exercises.filter(e=>e.rows.some(r=>r.done)).map(e=>`<div class="history-ex"><h3>${esc(e.choice)}</h3>${e.rows.map((r,k)=>r.done?`<div><span>Set ${k+1}</span><b>${num(r.kg)} kg × ${r.reps}${e.pair?` / ${num(r.kg2)} kg × ${r.reps2}`:''}</b></div>`:'').join('')}</div>`).join('')}
+ ${justFinished?'':`<div class="form-foot">${btn('delete-workout','Delete workout','btn danger','trash',`data-id="${s.id}"`)}</div>`}`);
 }
 
+function confirmWorkoutDeletion(s){
+ const sets=completed(s);
+ const date=fmtDate(s.date,{day:'numeric',month:'short',year:'numeric'});
+ showDialog('Delete workout?',`
+  <p><strong>Full Body ${PROGRAM[s.p].id} · ${date}</strong><br>${sets} working ${sets===1?'set':'sets'} · ${clock(s.ms/1000)}</p>
+  <p class="prior">This removes the session from History and progress charts. You can undo it in History until you reload.</p>
+  <div class="form-foot">
+   ${btn('history-detail','Cancel','btn','',`data-id="${s.id}"`)}
+   ${btn('confirm-delete-workout','Delete workout','btn danger','',`data-id="${s.id}"`)}
+  </div>`);
+}
+
+function deleteWorkout(sessionId){
+ const index=db.history.findIndex(s=>s.id===sessionId);
+ if(index<0)return;
+ const history=db.history.slice();
+ const [session]=history.splice(index,1);
+ if(!saveHistory(history))return;
+ deletedWorkouts.push({index,session});
+ if(historyDate&&!history.some(s=>s.date===historyDate))historyDate='';
+ closeDialog();
+ render();
+ $('[data-action="undo-workout"]').focus();
+}
+
+function undoWorkoutDeletion(){
+ const removed=deletedWorkouts.at(-1);
+ if(!removed)return;
+ const history=db.history.slice();
+ history.splice(removed.index,0,removed.session);
+ if(!saveHistory(history))return;
+ deletedWorkouts.pop();
+ if(historyDate!==removed.session.date)historyDate='';
+ render();
+ notify('Workout restored');
+}
 
 function completeSet(k){
  const a=db.active,e=a.exercises[a.index],r=e.rows[k];
@@ -1653,6 +1700,13 @@ document.addEventListener('click',ev=>{
  case 'save-session':if(a&&completed(a)){const s={...a,ms:duration(a),date:dayKey(),running:null,timer:null};db.history.push(s);db.next=(a.p+1)%3;db.active=null;planDay=-1;persist();closeDialog();historyDate='';calendarMonth='';if(!dirty)finishedId=s.id;go('history')}break;
  case 'discard':showDialog('Discard this session?',`<p>Your unfinished set log and timers will be cleared.</p><div class="form-foot">${btn('close','Keep workout')}${btn('confirm-discard','Discard workout','btn danger')}</div>`);break;
  case 'confirm-discard':db.active=null;persist();closeDialog();go('overview');if(!dirty)notify('Session discarded');break;
+ case 'delete-workout':{
+  const session=db.history.find(s=>s.id===d.id);
+  if(session)confirmWorkoutDeletion(session);
+  break;
+ }
+ case 'confirm-delete-workout':deleteWorkout(d.id);break;
+ case 'undo-workout':undoWorkoutDeletion();break;
  case 'history-detail':{const s=db.history.find(h=>h.id===d.id);if(s)detail(s);break}
  case 'cardio':cardio();break;
  case 'cardio-pause':if(db.cardio){pauseTimer(db.cardio);persist();cardio()}break;
@@ -1722,6 +1776,7 @@ window.addEventListener('storage',e=>{
   savedRaw=raw;
   $('#storage-status').hidden=true;
   deletedEntries=[];
+  resetHistoryView();
   closeDialog();
   render();
  }catch{

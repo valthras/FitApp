@@ -75,24 +75,42 @@ function storageProblem(message) {
   $('#notice').classList.remove('show');
 }
 
+function writeLog(log) {
+  if (localStorage.getItem(KEY) !== savedRaw) return false;
+  const raw = JSON.stringify(log);
+  localStorage.setItem(KEY, raw);
+  savedRaw = raw;
+  dirty = false;
+  $('#storage-status').hidden = true;
+  return true;
+}
+
 function persist() {
   if (readError) return false;
   dirty = true;
   try {
-    if (localStorage.getItem(KEY) !== savedRaw) {
-      storageProblem('The log changed elsewhere. Changes here are unsaved. Back them up before reloading.');
-      return false;
-    }
-    const raw = JSON.stringify(db);
-    localStorage.setItem(KEY, raw);
-    savedRaw = raw;
-    dirty = false;
-    $('#storage-status').hidden = true;
-    return true;
+    if (writeLog(db)) return true;
+    storageProblem('The log changed elsewhere. Changes here are unsaved. Back them up before reloading.');
   } catch {
     storageProblem('Changes are only in memory. Retry or back up before leaving.');
+  }
+  return false;
+}
+
+// Commit the new history before updating the screen or the undo stack.
+function saveHistory(history) {
+  if (readError) return false;
+  try {
+    if (!writeLog({...db, history})) {
+      notify('The log changed elsewhere. History was left unchanged.');
+      return false;
+    }
+  } catch {
+    notify('Couldn’t update history. Check storage and try again.');
     return false;
   }
+  db.history = history;
+  return true;
 }
 
 function loadLog() {
@@ -174,6 +192,7 @@ async function restoreBackup(copy, button) {
     dirty = readError = false;
     $('#storage-status').hidden = true;
     deletedEntries = [];
+    resetHistoryView();
     planDay = -1;
     closeDialog();
     render();

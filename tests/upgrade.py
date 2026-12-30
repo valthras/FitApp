@@ -200,6 +200,69 @@ def on_device(page, before):
     print('PASS failed write and retry, unreadable log protection and confirmed recovery')
 
 
+def delete_with_active_session(page):
+    # This log has one completed session and a paused workout with unfinished inputs.
+    original = raw(page)
+    page.goto(url+'#history')
+    action(page, 'history-date')
+    action(page, 'history-detail')
+    action(page, 'delete-workout')
+    expect(page.locator('#modal')).to_contain_text('Full Body A')
+    page.get_by_role('button', name='Cancel').click()
+    expect(page.locator('.session-summary')).to_be_visible()
+    assert raw(page) == original
+    action(page, 'delete-workout')
+    page.evaluate("""() => {
+        window.originalSave=Storage.prototype.setItem;
+        Storage.prototype.setItem=()=>{throw new DOMException('test','QuotaExceededError')};
+    }""")
+    action(page, 'confirm-delete-workout')
+    expect(page.locator('.dialog-status')).to_contain_text('Couldn’t update history')
+    assert raw(page) == original and page.evaluate('db.history.length') == 1
+    page.evaluate('() => {Storage.prototype.setItem=window.originalSave}')
+    action(page, 'confirm-delete-workout')
+    expect(page.locator('.history-row')).to_have_count(0)
+    expect(page.locator('.days .hit')).to_have_count(0)
+    expect(page.get_by_text('All workouts')).to_be_visible()
+    assert json.loads(raw(page)) == {**json.loads(original), 'history': []}
+    page.goto(url+'#progress')
+    expect(page.get_by_text('Your first strength trend')).to_be_visible()
+    page.goto(url+'#history')
+    action(page, 'undo-workout')
+    assert raw(page) == original
+    expect(page.locator('.days .hit')).to_have_count(1)
+    print('PASS cancel, failed deletion, filtered empty day and undo with active session')
+
+
+def delete_by_id(page):
+    page.set_viewport_size(dict(width=390,height=844))
+    page.goto(url+'#history')
+    original = raw(page)
+    expected = json.loads(original)
+    # Delete one of two Full Body A sessions on the same day, then a different workout.
+    newest = expected['history'].pop()
+    other = expected['history'][-1]
+    page.locator(f'.days .hit[data-date="{newest["date"]}"]').click()
+    for session in [newest, other]:
+        page.locator(f'.history-row[data-id="{session["id"]}"]').click()
+        action(page, 'delete-workout')
+        action(page, 'confirm-delete-workout')
+    expect(page.locator('.days .picked')).to_have_count(1)
+    action(page, 'undo-workout')
+    assert json.loads(raw(page)) == expected
+    action(page, 'undo-workout')
+    assert raw(page) == original
+    action(page, 'history-detail')
+    action(page, 'delete-workout')
+    action(page, 'confirm-delete-workout')
+    assert page.reload().from_service_worker
+    assert json.loads(raw(page)) == expected
+    expect(page.locator('[data-action=undo-workout]')).to_have_count(0)
+    page.goto(url+'#progress')
+    expect(page.locator('.trend-card').last).to_contain_text('All-time best load · 24 kg')
+    print('PASS individual same-day deletion, ordered undo, offline persistence and updated best load')
+
+
 def training(page):
     page.goto(url+'#session')
     action(page, 'pause-session')
@@ -308,8 +371,10 @@ if __name__ == '__main__':
         page.on('pageerror',lambda error: errors.append(str(error)))
         before = upgrade(page)
         on_device(page,before)
+        delete_with_active_session(page)
         training(page)
         trends_and_layout(page)
+        delete_by_id(page)
         denied_storage(browser)
         assert not errors, errors
         assert all(m=='GET' and path[1:] in FILES|{''} for m,path in requests)
