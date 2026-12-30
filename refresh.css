@@ -49,6 +49,8 @@
 /* History and trends */
 .history-layout {display:grid;grid-template-columns:minmax(290px,1fr) 2fr;gap:20px;align-items:start}
 .history-layout .section-head {margin-top:0}
+.history-layout .undo-line {margin:0 0 12px;gap:4px 10px;font-size:.9rem}
+.history-layout .undo-line .text-btn {margin-left:auto;min-height:44px;scroll-margin-block:100px}
 .month {padding:16px}
 .month h2 {font-size:1.15rem}
 .month [data-step="-1"] {transform:rotate(180deg)}

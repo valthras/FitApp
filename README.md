@@ -48,6 +48,7 @@ If your log cannot be opened, Formwork blocks editing and leaves the original in
 - In Nutrition, choose a recent meal in Quick log to prefill the editable form. The seven-day average includes days with meal entries through the selected date.
 - In Progress, choose a date range and move the slider to inspect each point. Strength uses the best daily load or an estimated one-rep max from loaded sets of up to ten reps. Exercise variants are tracked separately. Weekly sets count one primary group per movement, including both halves of a superset.
 - In History, select a training day or open a session to see logged sets, volume and records. Volume sums load times reps as entered, without doubling unilateral sets or guessing body weight.
+- To remove a completed session, open **History → workout → Delete workout** and confirm. Use **Undo** in History before reloading to put it back. Removing a session updates the calendar and progress totals. It leaves the active session, next workout and existing backups unchanged.
 - In Program guide, choose System, Light or Dark under Appearance.
 
 ## Privacy and updates
