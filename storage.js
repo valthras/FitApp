@@ -133,7 +133,9 @@ function recoveryView() {
 }
 
 function describeCopy(log) {
-  return `${log.history.length} workouts · ${log.entries.length} entries · ${log.measures.length} check-ins${log.active ? ' · Workout in progress' : ''}`;
+  const count = (items, one, many = one + 's') => items.length + ' ' + (items.length === 1 ? one : many);
+  return [count(log.history, 'workout'), count(log.entries, 'entry', 'entries'), count(log.measures, 'check-in')]
+    .join(' · ') + (log.active ? ' · Workout in progress' : '');
 }
 
 let backupChoices = [];
@@ -153,11 +155,11 @@ async function backups(message = '') {
       return `<div class="history-ex"><h3>${title} · ${new Date(copy.time).toLocaleString()}</h3>
         <p>${describeCopy(log)}</p>${btn('restore','Restore…','text-btn','',`data-copy="${i}"`)}</div>`;
     }).join('');
-    loading.parentElement.innerHTML = `<p>Copies stay in this browser on this device. Clearing site data or removing the app may erase them along with your log.</p>
+    loading.parentElement.innerHTML = `<p>Backups belong to this copy of Formwork. Removing the app or clearing site data can erase both your log and these backups.</p>
       ${message ? `<p role="status" class="prior">${message}</p>` : ''}
+      ${rows || '<p class="note-line">No backups in this copy. If you reinstalled, check the original Home Screen app and the site in Safari. Each can have a separate log.</p>'}
       ${readError ? '' : `<div class="history-ex"><h3>Current log</h3><p>${describeCopy(db)}</p>
-      ${btn('backup',copies.some(x => x.slot === 'manual') ? 'Replace backup…' : 'Create backup','btn primary')}</div>`}
-      ${rows || '<p class="note-line">No backups yet.</p>'}`;
+      ${btn('backup',copies.some(x => x.slot === 'manual') ? 'Replace backup…' : 'Create backup','btn primary')}</div>`}`;
   } catch {
     loading.textContent = 'Local backups are unavailable. Check storage permissions and free space.';
   }

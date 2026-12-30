@@ -409,7 +409,13 @@ label.exercise-picker:not(.inline-choice) {display:none}
   background:var(--soft-accent);
 }
 #storage-status {color:var(--danger);background:var(--surface)}
-#guide-offline-status {color:var(--accent);font-weight:600;margin-top:8px}
+#guide-offline-status {color:var(--accent);font-weight:600;font-size:.82rem}
+.app-updates {padding-bottom:16px;border-bottom:1px solid var(--line)}
+.app-updates .week-top {flex-wrap:wrap}
+.app-updates p:not(:empty),.install-tip p {margin-top:7px;color:var(--muted);font-size:.9rem;line-height:1.45}
+.app-updates>.btn {margin-top:12px}
+.install-tip {display:flex;align-items:flex-start;justify-content:space-between;margin-top:16px;padding:17px 10px 9px 18px}
+.install-tip .small-btn {margin-top:-9px}
 
   </style>
   <link rel="stylesheet" href="./refresh.css">
@@ -1354,9 +1360,20 @@ function splitCard(i){
  const p=PROGRAM[i],up=i===upcoming();
  return `<button type="button" class="split-card ${toneClass(p.color)}" data-action="show-day" data-p="${i}"><span class="session-tile">${p.id}</span><span class="split-copy"><strong>Full Body ${p.id}</strong><span class="focus">${p.focus}</span></span>${up?pill(db.active?'In session':'Up next','active-pill'):''}<span class="split-count">${countSets(i)} sets</span>${ic('chevron',16)}</button>`;
 }
+let showInstallTip = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
+try { if (localStorage.getItem('formwork.installTipDismissed')) showInstallTip = false; } catch {}
+function installTip(){
+ if (!showInstallTip) return '';
+ return `<aside class="install-tip card" aria-label="Home Screen updates">
+   <div><h3>Keep this Home Screen icon</h3>
+   <p>Removing Formwork can erase your log and local backups. Use the Program guide to check for updates.</p>
+   ${btn('guide','Open Program guide','text-btn','guide')}</div>
+   ${small('dismiss-tip','close','Dismiss Home Screen tip')}
+ </aside>`;
+}
 function overview(){
  const date=fmtDate(dayKey(),{weekday:'long',month:'long',day:'numeric'});
- return `<div class="page-head today-head"><div><p class="today-date">${date}</p><h1>Today</h1></div>${btn('quick','Quick log','btn light','plus')}</div><div class="hero-grid">${hero()}${weekly()}</div>`+
+ return `<div class="page-head today-head"><div><p class="today-date">${date}</p><h1>Today</h1></div>${btn('quick','Quick log','btn light','plus')}</div><div class="hero-grid">${hero()}${weekly()}</div>${installTip()}`+
  section('Daily snapshot',btn('goals','Targets','text-btn','settings'))+
  `<div class="metric-grid">${['calories','protein','steps','weight'].map(k=>metricsCard(k,dayKey())).join('')}</div>
  <div class="overview-lower"><section>${section('Training rotation',btn('plan','View plan','text-btn'))}<div class="card split-list">${PROGRAM.map((_,i)=>splitCard(i)).join('')}</div></section>
@@ -1409,9 +1426,10 @@ function resetHistoryView(){
 function historyView(){
  const removed=deletedWorkouts.at(-1)?.session;
  const sessions=db.history.filter(s=>!historyDate||s.date===historyDate);
+ const checkBackups=!db.history.length&&!removed?btn('backups','Check backups','text-btn'):'';
  return head('Session history','Your completed workouts and working sets.')+
  `<div class="history-layout">${calendar()}<section>
- ${section(historyDate?fmtDate(historyDate):'All workouts',historyDate?btn('history-date','Show all','text-btn'):'')}
+ ${section(historyDate?fmtDate(historyDate):'All workouts',historyDate?btn('history-date','Show all','text-btn'):checkBackups)}
  ${removed?`<div class="undo-line" role="status">
    <span>Deleted Full Body ${PROGRAM[removed.p].id} · ${fmtDate(removed.date)}</span>
    ${btn('undo-workout','Undo','text-btn','repeat')}
@@ -1523,9 +1541,15 @@ function logDialog(kind='meal',focus='',date=null){
 }
 let offlineStatus = 'Checking offline availability…';
 function guide(){
- showDialog('Program guide',`<div class="guide-content"><details open><summary>Training rotation</summary><p>Train A, B, then C with at least one rest day between sessions. A and C begin with seven chest sets each. If you miss a day, resume with the next letter.</p><p>Allow 55–60 minutes for each session.</p></details><details><summary>Warm-up & effort</summary><p>Use 5–7 minutes to prepare. Start with 2–3 minutes of light shoulder mobility, then 2–3 ramp-up sets on your first exercise. For example, try 50% of your working load for 8 reps, then 75% for 4.</p><p>For compounds, finish with 1–2 reps in reserve (RIR). For isolation work, aim for 0–1 RIR with controlled form.</p></details><details><summary>Double progression</summary><p>Start near the bottom of the rep range. Add reps over successive workouts until every set reaches the top. Increase the load by about 2–2.5 kg, then build your reps again.</p></details><details><summary>Nutrition & activity</summary><p>Your plan estimates maintenance at 2,550–2,750 kcal/day and sets a daily target of 2,250–2,400 kcal. Protein target: 160–175 g. Fat: 65–75 g. Fill the remaining calories with roughly 220–260 g of carbs.</p><p>Place some carbs 1–2 hours before training. Aim for 8,000–10,000 daily steps, with 1–2 optional easy cardio sessions of 25–30 minutes on rest days.</p></details><details><summary>Check-ins & adjustments</summary><p>Record morning weight 3–4 times per week after using the bathroom. Review weekly averages, waist at the navel, and press and fly performance every two weeks.</p><p>Your plan aims for an average loss of 0.15–0.25 kg per week. If weight and waist both stay level for three weeks, it suggests reducing the daily target by about 150 kcal or adding 2,000 steps. If loss exceeds 0.4 kg per week and strength is falling, it suggests adding 150 kcal.</p><p>Starting estimates are 12.7 kg fat and 66.8 kg lean mass. At 77 kg and 12.5% body fat, the estimates are 9.6 kg and 67.4 kg.</p></details></div><p class="note-line">Your log stays on this device.</p>
- <div class="settings-row">${btn('backups','Local backups','btn','history')}
- <label>Appearance<select id="appearance">${[['auto','System'],['light','Light'],['dark','Dark']].map(([value,label])=>`<option value="${value}" ${theme===value?'selected':''}>${label}</option>`).join('')}</select></label></div><p id="guide-offline-status" role="status">${offlineStatus}</p>`);
+ showDialog('Program guide',`<section class="app-updates">
+   <div class="week-top"><h3>Formwork</h3><span id="guide-offline-status" role="status">${offlineStatus}</span></div>
+   <p>Your Home Screen icon may stay the same after an update. Removing Formwork can erase your log and local backups.</p>
+   ${btn('check-updates','Check for updates','btn','repeat')}
+   <p id="update-status" role="status"></p>
+   <div class="settings-row">${btn('backups','Local backups','btn','history')}
+ <label>Appearance<select id="appearance">${[['auto','System'],['light','Light'],['dark','Dark']].map(([value,label])=>`<option value="${value}" ${theme===value?'selected':''}>${label}</option>`).join('')}</select></label></div>
+ </section>
+ <div class="guide-content"><details open><summary>Training rotation</summary><p>Train A, B, then C with at least one rest day between sessions. A and C begin with seven chest sets each. If you miss a day, resume with the next letter.</p><p>Allow 55–60 minutes for each session.</p></details><details><summary>Warm-up & effort</summary><p>Use 5–7 minutes to prepare. Start with 2–3 minutes of light shoulder mobility, then 2–3 ramp-up sets on your first exercise. For example, try 50% of your working load for 8 reps, then 75% for 4.</p><p>For compounds, finish with 1–2 reps in reserve (RIR). For isolation work, aim for 0–1 RIR with controlled form.</p></details><details><summary>Double progression</summary><p>Start near the bottom of the rep range. Add reps over successive workouts until every set reaches the top. Increase the load by about 2–2.5 kg, then build your reps again.</p></details><details><summary>Nutrition & activity</summary><p>Your plan estimates maintenance at 2,550–2,750 kcal/day and sets a daily target of 2,250–2,400 kcal. Protein target: 160–175 g. Fat: 65–75 g. Fill the remaining calories with roughly 220–260 g of carbs.</p><p>Place some carbs 1–2 hours before training. Aim for 8,000–10,000 daily steps, with 1–2 optional easy cardio sessions of 25–30 minutes on rest days.</p></details><details><summary>Check-ins & adjustments</summary><p>Record morning weight 3–4 times per week after using the bathroom. Review weekly averages, waist at the navel, and press and fly performance every two weeks.</p><p>Your plan aims for an average loss of 0.15–0.25 kg per week. If weight and waist both stay level for three weeks, it suggests reducing the daily target by about 150 kcal or adding 2,000 steps. If loss exceeds 0.4 kg per week and strength is falling, it suggests adding 150 kcal.</p><p>Starting estimates are 12.7 kg fat and 66.8 kg lean mass. At 77 kg and 12.5% body fat, the estimates are 9.6 kg and 67.4 kg.</p></details></div>`);
 }
 function goals(){
  showDialog('Daily targets',`<p class="form-hint">Choose the daily values used by your counters.</p><form id="goal-form"><div class="form-grid">${Object.keys(METRICS).map(k=>field(k,METRICS[k].name+' ('+METRICS[k].unit+')',db.goals[k],'type="number" min="1" max="200000" required')+`<span class="range-hint">Plan range<br><b>${METRICS[k].range}</b></span>`).join('')}</div>${formFoot('Save targets')}</form>`);
@@ -1657,6 +1681,13 @@ document.addEventListener('click',ev=>{
  case 'quick':logDialog();break;
  case 'log':logDialog(d.kind,d.field,d.date);break;
  case 'guide':guide();break;
+ case 'dismiss-tip':
+  showInstallTip=false;
+  el.closest('.install-tip').remove();
+  try { localStorage.setItem('formwork.installTipDismissed','1'); } catch {}
+  break;
+ case 'check-updates':checkForUpdates(el);break;
+ case 'apply-update':applyUpdate();break;
  case 'goals':goals();break;
  case 'schedule':schedule();break;
  case 'plan':planDay=upcoming();go('plan');break;
@@ -1820,15 +1851,75 @@ function updateOfflineStatus(message, ready = false) {
   }
 }
 
+function waitForActivation(worker) {
+  return new Promise((resolve, reject) => {
+    function checkState() {
+      if (worker.state === 'activated') resolve();
+      else if (worker.state === 'redundant') reject(new Error('Installation failed'));
+      else return;
+      worker.removeEventListener('statechange', checkState);
+    }
+    worker.addEventListener('statechange', checkState);
+    checkState();
+  });
+}
+
+// An update can take control in the background while this page still runs the old code.
+let pageWorker;
+async function checkForUpdates(button) {
+  const status = $('#update-status');
+  button.disabled = true;
+  status.textContent = 'Checking for updates…';
+  try {
+    const registration = await navigator.serviceWorker.getRegistration('./');
+    if (!pageWorker || !registration?.active || registration.scope !== new URL('./', location.href).href) {
+      throw new Error('Offline setup is incomplete');
+    }
+    if (registration.active === pageWorker && !registration.installing && !registration.waiting) {
+      if (!navigator.onLine) {
+        status.textContent = 'Connect to the internet to check for updates.';
+        return;
+      }
+      await registration.update();
+    }
+    const worker = registration.installing || registration.waiting || registration.active;
+    await waitForActivation(worker);
+    if (worker !== registration.active || !await checkSavedFiles(worker)) throw new Error('Incomplete update');
+    if (worker === pageWorker) {
+      status.textContent = 'Formwork is up to date.';
+    } else {
+      status.textContent = 'Update ready. Reload here to keep using this installation.' +
+        (deletedWorkouts.length || deletedEntries.length ? ' Reloading clears Undo.' : '');
+      button.dataset.action = 'apply-update';
+      button.textContent = 'Reload to update';
+    }
+  } catch {
+    status.textContent = 'Couldn’t check for updates. Keep this installation and try again when online.';
+  } finally {
+    button.disabled = false;
+  }
+}
+
+function applyUpdate() {
+  // Never discard changes in memory or reload over a missing or unreadable log.
+  try {
+    if (!dirty && !readError && savedRaw != null && localStorage.getItem(KEY) === savedRaw) {
+      location.reload();
+      return;
+    }
+  } catch {}
+  $('#update-status').textContent = 'Reload paused. Keep Formwork open and check that your log is saved first.';
+}
+
 async function setUpOfflineMode() {
   if (!window.isSecureContext || !('serviceWorker' in navigator) || location.protocol === 'file:') {
     updateOfflineStatus('For offline installation, open this app from an HTTPS host in Safari.');
     return;
   }
   const workers = navigator.serviceWorker;
-  const startedControlled = Boolean(workers.controller);
+  pageWorker = workers.controller;
   const retryMessage = 'Offline setup is incomplete. Reconnect and reload the app to try again.';
-  if (!startedControlled) updateOfflineStatus('Saving Formwork for offline use…');
+  if (!pageWorker) updateOfflineStatus('Saving Formwork for offline use…');
   try {
     let registration;
     try {
@@ -1838,20 +1929,9 @@ async function setUpOfflineMode() {
       registration = await workers.getRegistration('./');
       if (!registration?.active) throw error;
     }
-    const installing = registration.installing;
-    if (installing && !registration.active) {
-      await new Promise((resolve, reject) => {
-        function checkState() {
-          if (installing.state === 'activated') resolve();
-          else if (installing.state === 'redundant') reject(new Error('Installation failed'));
-          else return;
-          installing.removeEventListener('statechange', checkState);
-        }
-        installing.addEventListener('statechange', checkState);
-        checkState();
-      });
-    }
+    if (registration.installing && !registration.active) await waitForActivation(registration.installing);
     const current = await workers.ready;
+    if (!pageWorker) pageWorker = current.active;
     if (current.scope !== registration.scope || !await checkSavedFiles(current.active)) {
       updateOfflineStatus(retryMessage);
       return;

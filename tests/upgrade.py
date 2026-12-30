@@ -24,6 +24,7 @@ requests = []
 
 class Host(BaseHTTPRequestHandler):
     legacy = True
+    next_release = False
 
     def do_GET(self):
         requests.append((self.command, self.path))
@@ -32,6 +33,11 @@ class Host(BaseHTTPRequestHandler):
             self.send_error(404)
             return
         data = old_files[name] if self.legacy and name in old_files else (ROOT / name).read_bytes()
+        if self.next_release:
+            if name == 'sw.js':
+                data = data.replace(b'CACHE_NAME = cachePrefix + ', b'CACHE_NAME = cachePrefix + "next-" + ')
+            if name == 'index.html':
+                data = data.replace(b'<html lang="en">', b'<html lang="en" data-release="next">')
         self.send_response(200)
         self.send_header('Content-Type', mimetypes.guess_type(name)[0])
         self.send_header('Cache-Control', 'no-store')
@@ -358,6 +364,82 @@ def denied_storage(browser):
     print('PASS denied reads leave original storage intact')
 
 
+def home_screen_update(browser):
+    context = browser.new_context(viewport={'width':320,'height':810}, reduced_motion='reduce')
+    context.set_default_timeout(8000)
+    page = context.new_page()
+    page.on('pageerror',lambda error: errors.append(str(error)))
+    page.add_init_script('Object.defineProperty(navigator, "standalone", {value:true})')
+    page.goto(url)
+    page.wait_for_function('navigator.serviceWorker.controller && offlineStatus === "Ready offline"')
+    expect(page.locator('.install-tip')).to_contain_text('erase your log')
+    page.locator('.install-tip [data-action=guide]').click()
+    action(page,'check-updates')
+    expect(page.locator('#update-status')).to_have_text('Formwork is up to date.')
+    action(page,'close')
+    action(page,'dismiss-tip')
+    add_steps(page)
+    action(page,'guide')
+    action(page,'backups')
+    action(page,'backup')
+    expect(page.get_by_text('Backup saved on this device.')).to_be_visible()
+    action(page,'close')
+    saved = raw(page)
+
+    # Separate storage at the same address simulates another installation.
+    other = browser.new_context()
+    fresh = other.new_page()
+    fresh.goto(url+'#history')
+    action(fresh,'backups')
+    expect(fresh.locator('#modal')).to_contain_text('No backups in this copy.')
+    expect(fresh.locator('[data-action=restore]')).to_have_count(0)
+    assert not json.loads(raw(fresh))['entries']
+    other.close()
+
+    # Leave an edit in memory while the worker updates in the background.
+    page.evaluate("""() => {
+        window.originalSave=Storage.prototype.setItem;
+        Storage.prototype.setItem=()=>{throw new DOMException('test','QuotaExceededError')};
+    }""")
+    add_steps(page)
+    Host.next_release = True
+    action(page,'guide')
+    action(page,'check-updates')
+    action(page,'apply-update')
+    expect(page.locator('#update-status')).to_contain_text('Reload paused')
+    assert raw(page) == saved and page.evaluate('db.entries.length') == 2
+    action(page,'close')
+    page.evaluate('() => {Storage.prototype.setItem=window.originalSave}')
+    action(page,'retry-save')
+    before = raw(page)
+    assert len(json.loads(before)['entries']) == 2
+    context.set_offline(True)
+    action(page,'guide')
+    action(page,'check-updates')
+    action(page,'apply-update')
+    expect(page.locator('html')).to_have_attribute('data-release','next')
+    expect(page.locator('.install-tip')).to_have_count(0)
+    assert raw(page) == before
+    assert page.evaluate("async () => (await snapshotStore('readonly', s=>s.get('manual'))).raw") == saved
+    action(page,'guide')
+    action(page,'check-updates')
+    expect(page.locator('#update-status')).to_contain_text('Connect to the internet')
+    action(page,'close')
+    # If only the primary log disappears, a surviving snapshot is still recoverable.
+    page.evaluate('key => localStorage.removeItem(key)', KEY)
+    page.reload()
+    page.goto(url+'#history')
+    action(page,'backups')
+    expect(page.locator('#modal')).to_contain_text('1 entry')
+    action(page,'restore')
+    action(page,'confirm-restore')
+    expect(page.locator('#modal')).not_to_be_visible()
+    assert raw(page) == saved
+    context.close()
+    Host.next_release = False
+    print('PASS separate installation, update check, unsaved edit protection and recovery from empty History')
+
+
 if __name__ == '__main__':
     with ThreadingHTTPServer(('127.0.0.1',0), Host) as server, sync_playwright() as pw:
         Thread(target=server.serve_forever,daemon=True).start()
@@ -376,6 +458,7 @@ if __name__ == '__main__':
         trends_and_layout(page)
         delete_by_id(page)
         denied_storage(browser)
+        home_screen_update(browser)
         assert not errors, errors
         assert all(m=='GET' and path[1:] in FILES|{''} for m,path in requests)
         assert all(m=='GET' and u in {url+f for f in FILES|{''}} and not body

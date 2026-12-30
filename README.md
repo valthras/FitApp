@@ -2,7 +2,19 @@
 
 FitApp appears on the Home Screen as **Formwork**. Use it to log strength workouts, meals, steps, cardio and body measurements, resume unfinished sessions and review progress.
 
-**Your logs stay on the device.** There are no accounts or cloud sync. Clearing site data or uninstalling the app may erase your log and all local backups.
+**Keep the original Home Screen app.** Formwork stores your log and backups in that installation. Removing the app or clearing site data can erase both. GitHub hosts the app files and receives no copy of your log.
+
+## Updating on iPhone
+
+The Home Screen icon can stay the same after an update. Open the **existing icon** while online and tap the book at the top right. Under **Program guide**, tap **Check for updates**. If an update is ready, use **Reload to update**. Save any pending changes and use any Undo you need first. The update never requires deleting the icon.
+
+If your version predates the update button, open the existing app online, let it load, then close and reopen it from the same icon.
+
+## If your log looks empty
+
+1. Look for the original Formwork installation. Check **History** there and open the original site in Safari. On iPhone, the browser and each Home Screen installation can have separate storage.
+2. In each copy, open **Program guide → Local backups**. Empty History also has a **Check backups** button. Keep any existing backups intact. Check the date and counts before choosing a restore.
+3. If a copy still has the log, keep using that copy. Restoring a backup replaces the log in the copy where you restore it. If the original storage was erased and no copy remains, Formwork cannot recover those records.
 
 ## How the app works
 
