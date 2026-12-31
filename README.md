@@ -16,22 +16,34 @@ If your version predates the update button, open the existing app online, let it
 2. In each copy, open **Program guide → Local backups**. Empty History also has a **Check backups** button. Keep any existing backups intact. Check the date and counts before choosing a restore.
 3. If a copy still has the log, keep using that copy. Restoring a backup replaces the log in the copy where you restore it. If the original storage was erased and no copy remains, Formwork cannot recover those records.
 
+## Development
+
+Formwork is a React and TypeScript progressive web app. Vite compiles the screens, styles and artwork into static files. No server, sign-in or cloud data store is required.
+
+Use Node.js 24 and run `npm ci`, then `npm run dev`. The development server skips service worker registration. Use a separate port for the production preview so an installed worker cannot cache the development app.
+
+- `npm run typecheck` checks the TypeScript sources in strict mode.
+- `npm run build` type-checks and produces `dist/`, including a service worker with a cache version derived from the exact release files.
+- `npm run preview` serves the production build locally. Open it online once and check for **Ready offline** in Program guide before testing offline use.
+- `npm test` rebuilds and runs the browser tests described below.
+
+## GitHub Pages
+
+[Formwork](https://valthras.github.io/FitApp/) uses relative asset URLs, hash navigation, and the same manifest ID, launch URL and worker scope at `/FitApp/`. Choose **Settings → Pages → Build and deployment → Source → GitHub Actions** for this repository. [The Pages workflow](.github/workflows/pages.yml) builds and tests pull requests. After a successful build on `main` it publishes only `dist/`. The workflow can also be run manually from Actions on `main`.
+
 ## How the app works
 
-FitApp is a static progressive web app with no build step. Open the HTTPS site while online and check for **Ready offline** in the Program guide before relying on it offline.
-
-- [index.html](index.html) contains the HTML, CSS and JavaScript for the screens, training plan and timers.
-- [storage.js](storage.js) handles log validation, writes, backups and recovery.
-- [insights.js](insights.js) derives workout, nutrition and measurement summaries from the log.
-- [refresh.css](refresh.css) styles the dashboard, focus view, charts and calendar.
-- [manifest.json](manifest.json) defines the Home Screen name, icons, app identity and launch URL.
-- [sw.js](sw.js) caches the app files for offline use. This cache cannot restore a lost log.
+- [main.tsx](src/main.tsx) starts React and [state.tsx](src/state.tsx) coordinates navigation, timers, dialogs and view state.
+- [model.ts](src/model.ts) defines the saved data and session helpers. [plan.ts](src/plan.ts) contains the original exercise order and goals.
+- [storage.ts](src/storage.ts) validates the log, writes edits, manages local backups and protects unreadable originals. React subscribes to its snapshots.
+- [stats.ts](src/stats.ts) calculates workout records and progress from the log.
+- [public/manifest.json](public/manifest.json) defines the Home Screen identity. [offline.ts](src/offline.ts) coordinates in-place updates with [the worker](scripts/sw.js). The offline cache contains only static app files.
 
 ## Data storage
 
-The log lives under **`formwork.log.v1`** in `localStorage`. Formwork reads the JSON into `db` and writes the whole object back on each save. The appearance setting uses a separate `formwork.theme` key.
+The log lives under **`formwork.log.v1`** in `localStorage`. Formwork reads the JSON as a `Log` and writes the whole object back on each save. Appearance uses `formwork.theme` and the Home Screen tip uses `formwork.installTipDismissed`.
 
-| Field in `db` | What it stores |
+| Field in `Log` | What it stores |
 | --- | --- |
 | `history` | Completed workouts with dates, durations, exercise choices, sets, loads and reps |
 | `active` | Unfinished workout, current exercise, set inputs and timers |
@@ -74,7 +86,7 @@ If your log cannot be opened, Formwork blocks editing and leaves the original in
 
 Use a separate test installation with synthetic data. Never test against a real log.
 
-Run `python3 tests/upgrade.py` with Python Playwright, Chromium and Git history containing version `4526a97`. The test serves that version on a temporary loopback origin, seeds a synthetic log and upgrades the worker in place. It also checks offline writes, recovery, analytics and responsive layouts. For manual checks on a Home Screen install, follow these steps.
+Install Python Playwright with `python3 -m pip install playwright` and install Chromium with `python3 -m playwright install chromium` if no system Chromium is available. Run `npm test` with Git history containing `4526a97` and `42724b8`. The suite serves each version at `/FitApp/` on a temporary loopback origin, seeds a synthetic log and upgrades the worker in place to the production build. It also checks offline writes, recovery, analytics and responsive layouts. For manual checks on a Home Screen install, follow these steps.
 
 1. On the current version, save a workout, a meal, steps, cardio and a measurement. Change a target and an exercise choice, then leave another workout unfinished.
 2. Load the proposed version in the same test installation at the same origin. Keep its storage intact and confirm the new version is running.

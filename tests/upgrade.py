@@ -1,4 +1,4 @@
-"""Run with python3 tests/upgrade.py, Playwright and system Chromium.
+"""Run with npm test, Playwright and system Chromium.
 Uses an ephemeral loopback origin and fresh browser profiles. No real log is read.
 """
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -14,25 +14,33 @@ from playwright.sync_api import sync_playwright, expect
 
 ROOT = Path(__file__).resolve().parents[1]
 KEY = 'formwork.log.v1'
-FILES = {'index.html', 'sw.js', 'manifest.json', 'icon-180.png', 'icon-192.png',
+DIST = ROOT / 'dist'
+PREFIX = '/FitApp/'
+BUILT = {f.relative_to(DIST).as_posix() for f in DIST.rglob('*') if f.is_file()}
+LEGACY = {'index.html', 'sw.js', 'manifest.json', 'icon-180.png', 'icon-192.png',
          'icon-512.png', 'storage.js', 'insights.js', 'refresh.css'}
 BASE = '4526a97b5709508a5fd6191f1a6341e68e6f37f8'
-old_files = {file: subprocess.check_output(['git', 'show', f'{BASE}:{file}'], cwd=ROOT)
-             for file in ('index.html', 'sw.js')}
+CURRENT = '42724b843e297f13cc00885b127f3b585835d2cd'
+FILES = BUILT | LEGACY
 requests = []
 
 
+def release(commit):
+    names = LEGACY if commit == CURRENT else LEGACY - {'storage.js','refresh.css','insights.js'}
+    return {f: subprocess.check_output(['git', 'show', f'{commit}:{f}'], cwd=ROOT) for f in names}
+
+
 class Host(BaseHTTPRequestHandler):
-    legacy = True
+    legacy = {}
     next_release = False
 
     def do_GET(self):
         requests.append((self.command, self.path))
-        name = self.path[1:] or 'index.html'
-        if name not in FILES:
+        name = self.path.removeprefix(PREFIX) or 'index.html'
+        if not self.path.startswith(PREFIX) or name not in (self.legacy or BUILT):
             self.send_error(404)
             return
-        data = old_files[name] if self.legacy and name in old_files else (ROOT / name).read_bytes()
+        data = self.legacy[name] if self.legacy else (DIST / name).read_bytes()
         if self.next_release:
             if name == 'sw.js':
                 data = data.replace(b'CACHE_NAME = cachePrefix + ', b'CACHE_NAME = cachePrefix + "next-" + ')
@@ -50,6 +58,20 @@ class Host(BaseHTTPRequestHandler):
 
 def raw(page):
     return page.evaluate('key => localStorage.getItem(key)', KEY)
+
+
+def copies(page):
+    return page.evaluate("""() => new Promise((resolve, reject) => {
+        const open = indexedDB.open('formwork.backups', 1);
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+            const db = open.result;
+            const request = db.transaction('copies').objectStore('copies').getAll();
+            request.onsuccess = () => resolve(Object.fromEntries(request.result.map(c=>[c.slot,c.raw])));
+            request.onerror = () => reject(request.error);
+            db.close();
+        };
+    })""")
 
 
 def action(page, name):
@@ -113,11 +135,19 @@ def seed(page):
     return raw(page)
 
 
-def upgrade(page):
+def upgrade(page, commit):
+    Host.legacy = release(commit)
     page.goto(url)
     page.wait_for_function('navigator.serviceWorker.controller && offlineStatus === "Ready offline"')
     before = seed(page)
-    Host.legacy = False
+    if commit == CURRENT:
+        action(page, 'guide')
+        page.locator('#appearance').select_option('dark')
+        action(page, 'backups')
+        action(page, 'backup')
+        expect(page.get_by_text('Backup saved on this device.')).to_be_visible()
+        action(page, 'close')
+    Host.legacy = {}
     page.evaluate("""async () => {
         const registration = await navigator.serviceWorker.ready;
         const changed = new Promise(resolve =>
@@ -130,7 +160,14 @@ def upgrade(page):
     assert raw(page) == before
     assert page.locator('[data-row="1"][data-val="kg"]').input_value() == '52.25'
     expect(page.locator('.timer-panel.counting')).to_be_in_viewport()
-    page.wait_for_function('offlineStatus === "Ready offline"')
+    action(page,'guide')
+    expect(page.locator('#guide-offline-status')).to_have_text('Ready offline')
+    if commit == CURRENT:
+        expect(page.locator('#appearance')).to_have_value('dark')
+        action(page, 'backups')
+        expect(page.locator('#modal')).to_contain_text('1 workout')
+        assert copies(page)['manual'] == before
+    action(page, 'close')
     page.context.set_offline(True)
     response = page.reload()
     assert response.from_service_worker and not page.evaluate('navigator.onLine')
@@ -168,7 +205,7 @@ def on_device(page, before):
     action(page, 'confirm-restore')
     expect(page.locator('#modal')).not_to_be_visible()
     assert raw(page) == before
-    assert page.evaluate("async () => (await snapshotStore('readonly', s=>s.get('previous'))).raw") == after
+    assert copies(page)['previous'] == after
     page.goto(url+'#progress')
     action(page, 'edit-measure')
     enter(page, 'weight', '')
@@ -201,8 +238,7 @@ def on_device(page, before):
     action(page, 'confirm-restore')
     expect(page.locator('#modal')).not_to_be_visible()
     assert raw(page) == before
-    assert page.evaluate("""async () => (await snapshotStore('readonly', s=>s.getAll()))
-                         .some(c=>c.raw==='{broken')""")
+    assert '{broken' in copies(page).values()
     print('PASS failed write and retry, unreadable log protection and confirmed recovery')
 
 
@@ -224,7 +260,7 @@ def delete_with_active_session(page):
     }""")
     action(page, 'confirm-delete-workout')
     expect(page.locator('.dialog-status')).to_contain_text('Couldn’t update history')
-    assert raw(page) == original and page.evaluate('db.history.length') == 1
+    assert raw(page) == original and page.locator('.history-row').count() == 1
     page.evaluate('() => {Storage.prototype.setItem=window.originalSave}')
     action(page, 'confirm-delete-workout')
     expect(page.locator('.history-row')).to_have_count(0)
@@ -312,18 +348,22 @@ def training(page):
 
 
 def trends_and_layout(page):
-    page.evaluate("""() => {
+    # Extend the synthetic fixture through the public log format. The app exposes no test globals.
+    page.evaluate("""key => {
+        const db=JSON.parse(localStorage.getItem(key));
         for(const [days,weight] of [[7,77],[21,79],[120,81]]){
-            const date=shift(dayKey(),-days);
+            const d = new Date(db.start+'T12:00:00Z');
+            d.setUTCDate(d.getUTCDate()-days);
+            const date=d.toISOString().slice(0,10);
             db.measures.push({date,weight});
-            const session=makeSession(0);
-            Object.assign(session,{date,ms:3000000,running:null});
+            const session=structuredClone(db.history.find(s=>s.p===0));
+            Object.assign(session,{id:'fixture-'+days,date,ms:3000000,running:null});
             Object.assign(session.exercises[0].rows[0],{done:true,kg:22,reps:9});
             db.history.unshift(session);
         }
-        persist();
-        render();
-    }""")
+        localStorage.setItem(key,JSON.stringify(db));
+    }""", KEY)
+    page.reload()
     page.locator('#lift-name').select_option(label='Low-incline dumbbell press')
     expect(page.locator('.trend-summary')).to_contain_text('+4 kg')
     page.locator('[data-weeks="4"]').click()
@@ -371,7 +411,7 @@ def home_screen_update(browser):
     page.on('pageerror',lambda error: errors.append(str(error)))
     page.add_init_script('Object.defineProperty(navigator, "standalone", {value:true})')
     page.goto(url)
-    page.wait_for_function('navigator.serviceWorker.controller && offlineStatus === "Ready offline"')
+    page.wait_for_function('!!navigator.serviceWorker.controller')
     expect(page.locator('.install-tip')).to_contain_text('erase your log')
     page.locator('.install-tip [data-action=guide]').click()
     action(page,'check-updates')
@@ -407,7 +447,8 @@ def home_screen_update(browser):
     action(page,'check-updates')
     action(page,'apply-update')
     expect(page.locator('#update-status')).to_contain_text('Reload paused')
-    assert raw(page) == saved and page.evaluate('db.entries.length') == 2
+    assert raw(page) == saved
+    expect(page.locator('.metric.cyan .metric-number')).to_contain_text('1,486')
     action(page,'close')
     page.evaluate('() => {Storage.prototype.setItem=window.originalSave}')
     action(page,'retry-save')
@@ -420,7 +461,7 @@ def home_screen_update(browser):
     expect(page.locator('html')).to_have_attribute('data-release','next')
     expect(page.locator('.install-tip')).to_have_count(0)
     assert raw(page) == before
-    assert page.evaluate("async () => (await snapshotStore('readonly', s=>s.get('manual'))).raw") == saved
+    assert copies(page)['manual'] == saved
     action(page,'guide')
     action(page,'check-updates')
     expect(page.locator('#update-status')).to_contain_text('Connect to the internet')
@@ -443,7 +484,7 @@ def home_screen_update(browser):
 if __name__ == '__main__':
     with ThreadingHTTPServer(('127.0.0.1',0), Host) as server, sync_playwright() as pw:
         Thread(target=server.serve_forever,daemon=True).start()
-        url = f'http://127.0.0.1:{server.server_port}/'
+        url = f'http://127.0.0.1:{server.server_port}{PREFIX}'
         browser = pw.chromium.launch(executable_path=shutil.which('chromium'))
         context = browser.new_context(reduced_motion='reduce',viewport={'width':390,'height':844})
         context.set_default_timeout(5000)
@@ -451,7 +492,11 @@ if __name__ == '__main__':
         context.on('request',lambda r: traffic.append((r.method,r.url,r.post_data)))
         page = context.new_page()
         page.on('pageerror',lambda error: errors.append(str(error)))
-        before = upgrade(page)
+        with browser.new_context(reduced_motion='reduce') as latest:
+            latest_page = latest.new_page()
+            latest_page.on('pageerror',lambda error: errors.append(str(error)))
+            upgrade(latest_page, CURRENT)
+        before = upgrade(page, BASE)
         on_device(page,before)
         delete_with_active_session(page)
         training(page)
@@ -460,7 +505,7 @@ if __name__ == '__main__':
         denied_storage(browser)
         home_screen_update(browser)
         assert not errors, errors
-        assert all(m=='GET' and path[1:] in FILES|{''} for m,path in requests)
+        assert all(m=='GET' and path.startswith(PREFIX) and path.removeprefix(PREFIX) in FILES|{''} for m,path in requests)
         assert all(m=='GET' and u in {url+f for f in FILES|{''}} and not body
                    for m,u,body in traffic)
         print('PASS only static file requests, no page errors')
