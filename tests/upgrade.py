@@ -454,13 +454,16 @@ def home_screen_update(browser):
     assert raw(page) == saved
     expect(page.locator('.metric.cyan .metric-number')).to_contain_text('1,486')
     action(page,'close')
+    expect(page.locator('.update-banner')).to_have_count(0)
     page.evaluate('() => {Storage.prototype.setItem=window.originalSave}')
     action(page,'retry-save')
     before = raw(page)
     assert len(json.loads(before)['entries']) == 2
+    expect(page.locator('.update-banner')).to_be_in_viewport()
+    action(page,'dismiss-update')
+    expect(page.locator('.update-banner')).to_have_count(0)
     context.set_offline(True)
     action(page,'guide')
-    action(page,'check-updates')
     action(page,'apply-update')
     expect(page.locator('html')).to_have_attribute('data-release','next')
     expect(page.locator('.install-tip')).to_have_count(0)
@@ -483,6 +486,43 @@ def home_screen_update(browser):
     context.close()
     Host.next_release = False
     print('PASS separate installation, update check, unsaved edit protection and recovery from empty History')
+
+
+def automatic_update(browser):
+    with browser.new_context(viewport={'width':390,'height':844}, is_mobile=True, has_touch=True,
+                             color_scheme='dark', reduced_motion='reduce') as context:
+        page = context.new_page()
+        page.set_default_timeout(12000)
+        page.on('pageerror',lambda error: errors.append(str(error)))
+        page.goto(url)
+        page.wait_for_function('!!navigator.serviceWorker.controller')
+        banner = page.locator('.update-banner')
+        action(page,'start')
+        page.locator('.sets input').first.fill('31.5')
+        action(page,'set')
+        action(page,'pause-session')
+        before = raw(page)
+        assert json.loads(before)['active']['timer']['sessionPaused']
+        expect(banner).to_have_count(0)
+
+        # A release arrives while the app is suspended. Returning should offer it
+        # without touching the workout or navigating until the user taps Update now.
+        Host.next_release = True
+        page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+        expect(banner).to_be_in_viewport(timeout=12000)
+        assert page.locator('html').get_attribute('data-release') is None
+        assert raw(page) == before
+        context.set_offline(True)
+        page.wait_for_function('!navigator.onLine')
+        banner.get_by_role('button',name='Update now').tap()
+        expect(page.locator('html')).to_have_attribute('data-release','next')
+        expect(page.locator('.sets input').first).to_have_value('31.5')
+        expect(page.locator('.timer-panel.counting')).to_be_in_viewport()
+        assert raw(page) == before
+        expect(banner).to_have_count(0)
+    Host.next_release = False
+    print('PASS automatic update on resume, one-tap offline reload and unchanged workout in',
+          browser.browser_type.name)
 
 
 def mobile(browser):
@@ -555,9 +595,11 @@ if __name__ == '__main__':
         delete_by_id(page)
         denied_storage(browser)
         home_screen_update(browser)
+        automatic_update(browser)
         mobile(browser)
         if os.getenv('TEST_WEBKIT'):
             with pw.webkit.launch() as webkit:
+                automatic_update(webkit)
                 mobile(webkit)
         assert not errors, errors
         assert all(m=='GET' and path.startswith(PREFIX) and path.removeprefix(PREFIX) in FILES|{''} for m,path in requests)

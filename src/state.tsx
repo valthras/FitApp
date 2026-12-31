@@ -10,6 +10,7 @@ import {
 } from 'react'
 import { dayKey, type Entry, type Workout, type Measurement } from './model'
 import { getSnapshot, save, subscribe } from './storage'
+import { useOffline } from './offline'
 
 export const navs = [
   ['overview', 'Today', 'today'],
@@ -22,6 +23,7 @@ type View = (typeof navs)[number][0] | 'session'
 type Deleted<T> = { index: number; item: T }
 const currentHash = () => location.hash.slice(1).split('/')[0]
 function useScreenState() {
+  const offline = useOffline()
   const { log, problem } = useSyncExternalStore(subscribe, getSnapshot)
   const [hash, setHash] = useState(currentHash)
   const view: View =
@@ -94,6 +96,7 @@ function useScreenState() {
     }
   }, [today])
   return {
+    offline,
     log,
     problem,
     view,
