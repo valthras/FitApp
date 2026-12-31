@@ -86,7 +86,7 @@ If your log cannot be opened, Formwork blocks editing and leaves the original in
 
 Use a separate test installation with synthetic data. Never test against a real log.
 
-Install Python Playwright with `python3 -m pip install playwright` and install Chromium with `python3 -m playwright install chromium` if no system Chromium is available. Run `npm test` with Git history containing `4526a97` and `42724b8`. The suite serves each version at `/FitApp/` on a temporary loopback origin, seeds a synthetic log and upgrades the worker in place to the production build. It also checks offline writes, recovery, analytics and responsive layouts. For manual checks on a Home Screen install, follow these steps.
+Install Python Playwright with `python3 -m pip install playwright` and install Chromium with `python3 -m playwright install chromium` if no system Chromium is available. Run `npm test` with Git history containing `4526a97` and `42724b8`. To include the mobile WebKit checks locally, install WebKit with `python3 -m playwright install webkit` and use `TEST_WEBKIT=1 npm test`. The suite serves each version at `/FitApp/` on a temporary loopback origin, seeds a synthetic log and upgrades the worker in place to the production build. It also checks offline writes, recovery, analytics and responsive layouts. For manual checks on a Home Screen install, follow these steps.
 
 1. On the current version, save a workout, a meal, steps, cardio and a measurement. Change a target and an exercise choice, then leave another workout unfinished.
 2. Load the proposed version in the same test installation at the same origin. Keep its storage intact and confirm the new version is running.

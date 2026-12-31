@@ -4,6 +4,7 @@ Uses an ephemeral loopback origin and fresh browser profiles. No real log is rea
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import mimetypes
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -481,11 +482,58 @@ def home_screen_update(browser):
     print('PASS separate installation, update check, unsaved edit protection and recovery from empty History')
 
 
+def mobile(browser):
+    with browser.new_context(viewport={'width':393,'height':852}, is_mobile=True, has_touch=True,
+                             color_scheme='dark', reduced_motion='reduce') as context:
+        page = context.new_page()
+        page.set_default_timeout(10000)
+        page.on('pageerror', lambda error: errors.append(str(error)))
+        page.goto(url)
+        expect(page.locator('html')).to_have_attribute('data-theme','dark')
+        action(page,'quick')
+        enter(page,'label','Synthetic breakfast')
+        enter(page,'calories',400)
+        submit(page)
+        page.locator('a[href="#nutrition"]').tap()
+        expect(page.locator('.dial strong')).to_have_text('400')
+        ring = page.locator('.dial').bounding_box()
+        assert ring['width'] == ring['height']
+        page.locator('a[href="#plan"]').tap()
+        page.locator('#optional-core').check()
+        action(page,'start')
+        expect(page.locator('.exercise-path button')).to_have_count(7)
+        page.locator('.sets input').first.fill('23.5')
+        page.locator('[data-action="rep-step"][data-delta="1"]').first.tap()
+        action(page,'set')
+        action(page,'pause-session')
+        before = raw(page)
+        assert json.loads(before)['active']['timer']['sessionPaused']
+        page.reload()
+        expect(page.locator('.sets input').first).to_have_value('23.5')
+        assert raw(page) == before
+        action(page,'finish')
+        action(page,'save-session')
+        expect(page.locator('.session-summary')).to_contain_text('164.5 kg')
+        action(page,'close')
+        expect(page.locator('.history-row')).to_have_count(1)
+        page.locator('a[href="#progress"]').tap()
+        expect(page.locator('#lift-name')).to_have_value('Low-incline dumbbell press')
+        action(page,'guide')
+        page.locator('#appearance').select_option('light')
+        action(page,'backups')
+        action(page,'backup')
+        expect(page.get_by_text('Backup saved on this device.')).to_be_visible()
+        assert copies(page)['manual'] == raw(page)
+        expect(page.locator('html')).to_have_attribute('data-theme','light')
+    print('PASS mobile navigation, nutrition, workout resume, history, progress and backup in',
+          browser.browser_type.name)
+
+
 if __name__ == '__main__':
     with ThreadingHTTPServer(('127.0.0.1',0), Host) as server, sync_playwright() as pw:
         Thread(target=server.serve_forever,daemon=True).start()
         url = f'http://127.0.0.1:{server.server_port}{PREFIX}'
-        browser = pw.chromium.launch(executable_path=shutil.which('chromium'))
+        browser = pw.chromium.launch(executable_path=None if os.getenv('CI') else shutil.which('chromium'))
         context = browser.new_context(reduced_motion='reduce',viewport={'width':390,'height':844})
         context.set_default_timeout(5000)
         errors, traffic = [], []
@@ -504,6 +552,10 @@ if __name__ == '__main__':
         delete_by_id(page)
         denied_storage(browser)
         home_screen_update(browser)
+        mobile(browser)
+        if os.getenv('TEST_WEBKIT'):
+            with pw.webkit.launch() as webkit:
+                mobile(webkit)
         assert not errors, errors
         assert all(m=='GET' and path.startswith(PREFIX) and path.removeprefix(PREFIX) in FILES|{''} for m,path in requests)
         assert all(m=='GET' and u in {url+f for f in FILES|{''}} and not body
