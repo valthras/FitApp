@@ -11,7 +11,6 @@ import {
   TIP,
   type Copy,
 } from './storage'
-import { checkForUpdates, useOffline } from './offline'
 import { TrainingGuide } from './TrainingGuide'
 import { useApp } from './state'
 import { Button, Confirm, Sheet, Small } from './ui'
@@ -44,8 +43,8 @@ export function InstallTip() {
       <div>
         <h3>Keep this Home Screen icon</h3>
         <p>
-          Removing Formwork can erase your log and local backups. Use the Program guide to check for
-          updates.
+          Removing Formwork can erase your log and local backups. Tap Update now when an update appears,
+          or check for updates in the Program guide.
         </p>
         <Button action="guide" className="text-btn" icon="guide" onClick={() => open(<Guide />)}>
           Open Program guide
@@ -63,58 +62,92 @@ export function InstallTip() {
     </aside>
   )
 }
+function applyUpdate(report: (message: string) => void) {
+  if (safeToReload()) location.reload()
+  else report('Reload paused. Keep Formwork open and check that your log is saved first.')
+}
+
+export function UpdateBanner() {
+  const {
+    offline: { update },
+    dialog,
+    problem,
+    entries,
+    workouts,
+    notify,
+  } = useApp()
+  const [dismissed, setDismissed] = useState<ServiceWorker | null>(null)
+  if (!update || update === dismissed || dialog || problem) return null
+  return (
+    <aside className="update-banner" aria-label="App update">
+      <div role="status">
+        <strong>Update ready</strong>
+        {!!(entries.length || workouts.length) && <p>Updating clears Undo.</p>}
+      </div>
+      <Button action="apply-update" className="btn primary" onClick={() => applyUpdate(notify)}>
+        Update now
+      </Button>
+      <Small
+        action="dismiss-update"
+        icon="close"
+        label="Dismiss update"
+        onClick={() => {
+          setDismissed(update)
+          notify('You can update later in the Program guide.')
+        }}
+      />
+    </aside>
+  )
+}
+
 function UpdateButton() {
-  const { entries, workouts } = useApp()
+  const {
+    entries,
+    workouts,
+    offline: { checkForUpdates, update },
+  } = useApp()
   const [message, setMessage] = useState('')
   const [checking, setChecking] = useState(false)
-  const [ready, setReady] = useState(false)
+  const [blocked, setBlocked] = useState('')
   async function check() {
     setChecking(true)
     setMessage('Checking for updates…')
     try {
       const result = await checkForUpdates()
-      if (result === 'ready') {
-        setMessage(
-          'Update ready. Reload here to keep using this installation.' +
-            (entries.length || workouts.length ? ' Reloading clears Undo.' : ''),
-        )
-        setReady(true)
-      } else
-        setMessage(
-          result === 'offline'
-            ? 'Connect to the internet to check for updates.'
-            : 'Formwork is up to date.',
-        )
+      if (result === 'offline') setMessage('Connect to the internet to check for updates.')
+      if (result === 'current') setMessage('Formwork is up to date.')
     } catch {
       setMessage('Couldn’t check for updates. Keep this installation and try again when online.')
     } finally {
       setChecking(false)
     }
   }
-  function apply() {
-    if (safeToReload()) location.reload()
-    else setMessage('Reload paused. Keep Formwork open and check that your log is saved first.')
-  }
   return (
     <>
       <Button
         disabled={checking}
-        action={ready ? 'apply-update' : 'check-updates'}
+        action={update ? 'apply-update' : 'check-updates'}
         icon="repeat"
-        onClick={ready ? apply : check}
+        onClick={update ? () => applyUpdate(setBlocked) : check}
       >
-        {ready ? 'Reload to update' : 'Check for updates'}
+        {update ? 'Update now' : 'Check for updates'}
       </Button>
       <p id="update-status" role="status">
-        {message}
+        {update
+          ? blocked ||
+            'Update ready.' + (entries.length || workouts.length ? ' Updating clears Undo.' : '')
+          : message}
       </p>
     </>
   )
 }
 
 export function Guide() {
-  const { open, notify } = useApp()
-  const { status } = useOffline()
+  const {
+    open,
+    notify,
+    offline: { status },
+  } = useApp()
   return (
     <Sheet title="Program guide">
       <section className="app-updates">

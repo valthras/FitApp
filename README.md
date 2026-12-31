@@ -6,7 +6,9 @@ FitApp appears on the Home Screen as **Formwork**. Use it to log strength workou
 
 ## Updating on iPhone
 
-The Home Screen icon can stay the same after an update. Open the **existing icon** while online and tap the book at the top right. Under **Program guide**, tap **Check for updates**. If an update is ready, use **Reload to update**. Save any pending changes and use any Undo you need first. The update never requires deleting the icon.
+Keep using the **existing icon**. When GitHub Pages publishes a new build, Formwork checks for it on launch, when you return to the app or reconnect, and every five minutes while the app is visible. Once the files are saved, tap **Update now** to reload in place. Your saved log and unfinished workout stay on the device. Use any Undo you need first.
+
+You can dismiss the banner and update later from the book icon at the top right under **Program guide**. This is also where you can **Check for updates** manually. On an older version, tap **Reload to update** once to get the banner for future releases. The Home Screen icon itself may stay the same.
 
 If your version predates the update button, open the existing app online, let it load, then close and reopen it from the same icon.
 

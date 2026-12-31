@@ -2,8 +2,7 @@ import { useLayoutEffect, useSyncExternalStore } from 'react'
 import { createRoot } from 'react-dom/client'
 import { AppState, navs, useApp } from './state'
 import { getGeneration, loadLog, save, subscribe, syncLog } from './storage'
-import { useOffline } from './offline'
-import { Backups, Guide, initTheme } from './Settings'
+import { Backups, Guide, initTheme, UpdateBanner } from './Settings'
 import { Button } from './ui'
 import { BrandMark, Icon } from './Icon'
 import { Today, Plan } from './Training'
@@ -86,8 +85,7 @@ const screens = {
 }
 
 function App() {
-  const { log, problem, view, dialog, message, open, notify } = useApp()
-  const offline = useOffline()
+  const { log, problem, view, dialog, message, open, notify, offline } = useApp()
   const counting = view === 'session' && !!log?.active?.timer
   useLayoutEffect(() => {
     document.body.dataset.view = view
@@ -126,6 +124,7 @@ function App() {
       <div id="shell">
         {log ? (
           <div className="layout">
+            <UpdateBanner />
             <Header />
             <main id="main" tabIndex={-1}>
               <Screen />
