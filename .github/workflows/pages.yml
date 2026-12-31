@@ -28,11 +28,17 @@ jobs:
       - name: Install browser test dependencies
         run: |
           python3 -m pip install playwright==1.62.0
-          python3 -m playwright install --with-deps --only-shell chromium webkit
+          python3 -m playwright install --with-deps chromium webkit
       - name: Test production build and in-place upgrades
         env:
           TEST_WEBKIT: '1'
-        run: python3 tests/upgrade.py
+        shell: bash
+        run: |
+          if ! python3 -u tests/upgrade.py 2>&1 | tee "$RUNNER_TEMP/test-output"; then
+            summary=$(tail -25 "$RUNNER_TEMP/test-output")
+            echo "::error file=tests/upgrade.py::${summary//$'\n'/%0A}"
+            exit 1
+          fi
       - uses: actions/upload-pages-artifact@v5
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         with:

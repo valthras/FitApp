@@ -108,11 +108,9 @@ export const METRICS = {
 } as const
 
 export function programs(log: Log, i: number) {
-  return PROGRAM[i].exercises
-    .concat(i === 0 && log.core ? [CORE] : [])
-    .map((e, j) => ({
-      ...e,
-      sets: e.pair ? log.rounds : e.sets,
-      choice: log.variants[i + '-' + j] || e.name,
-    }))
+  return PROGRAM[i].exercises.concat(i === 0 && log.core ? [CORE] : []).map((e, j) => ({
+    ...e,
+    sets: e.pair ? log.rounds : e.sets,
+    choice: log.variants[i + '-' + j] || e.name,
+  }))
 }
