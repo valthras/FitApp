@@ -34,9 +34,13 @@ def release(commit):
 class Host(BaseHTTPRequestHandler):
     legacy = {}
     next_release = False
+    unavailable = False
 
     def do_GET(self):
         requests.append((self.command, self.path))
+        if self.unavailable:
+            self.close_connection = True
+            return
         name = self.path.removeprefix(PREFIX) or 'index.html'
         if not self.path.startswith(PREFIX) or name not in (self.legacy or BUILT):
             self.send_error(404)
@@ -512,14 +516,19 @@ def automatic_update(browser):
         expect(banner).to_be_in_viewport(timeout=12000)
         assert page.locator('html').get_attribute('data-release') is None
         assert raw(page) == before
-        context.set_offline(True)
-        page.wait_for_function('!navigator.onLine')
-        banner.get_by_role('button',name='Update now').tap()
-        expect(page.locator('html')).to_have_attribute('data-release','next')
-        expect(page.locator('.sets input').first).to_have_value('31.5')
-        expect(page.locator('.timer-panel.counting')).to_be_in_viewport()
-        assert raw(page) == before
-        expect(banner).to_have_count(0)
+        # Drop connections at the origin so both engines must navigate from the
+        # installed cache, without a browser-level network override.
+        Host.unavailable = True
+        try:
+            with page.expect_navigation(wait_until='domcontentloaded'):
+                banner.get_by_role('button',name='Update now').tap()
+            expect(page.locator('html')).to_have_attribute('data-release','next')
+            expect(page.locator('.sets input').first).to_have_value('31.5')
+            expect(page.locator('.timer-panel.counting')).to_be_in_viewport()
+            assert raw(page) == before
+            expect(banner).to_have_count(0)
+        finally:
+            Host.unavailable = False
     Host.next_release = False
     print('PASS automatic update on resume, one-tap offline reload and unchanged workout in',
           browser.browser_type.name)
