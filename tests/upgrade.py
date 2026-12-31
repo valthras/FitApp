@@ -149,15 +149,16 @@ def upgrade(page, commit):
         expect(page.get_by_text('Backup saved on this device.')).to_be_visible()
         action(page, 'close')
     Host.legacy = {}
-    page.evaluate("""async () => {
+    assert page.evaluate("""async () => {
         const registration = await navigator.serviceWorker.ready;
         const changed = new Promise(resolve =>
             navigator.serviceWorker.addEventListener('controllerchange', () => resolve(true), {once:true}));
         await registration.update();
-        return Promise.race([changed, new Promise(resolve => setTimeout(resolve, 8000))]);
+        return Promise.race([changed, new Promise(resolve => setTimeout(() => resolve(false), 12000))]);
     }""")
+    page.wait_for_function('navigator.serviceWorker.controller?.state === "activated"')
     page.reload()
-    expect(page.locator('.exercise-path')).to_be_visible()
+    expect(page.locator('#root .exercise-path')).to_be_visible()
     assert raw(page) == before
     assert page.locator('[data-row="1"][data-val="kg"]').input_value() == '52.25'
     expect(page.locator('.timer-panel.counting')).to_be_in_viewport()
@@ -170,8 +171,10 @@ def upgrade(page, commit):
         assert copies(page)['manual'] == before
     action(page, 'close')
     page.context.set_offline(True)
+    page.wait_for_function('!navigator.onLine')
     response = page.reload()
-    assert response.from_service_worker and not page.evaluate('navigator.onLine')
+    assert response.from_service_worker, 'Offline navigation bypassed the installed worker'
+    page.wait_for_function('!navigator.onLine')
     assert raw(page) == before
     expect(page.locator('.timer-panel.counting')).to_be_in_viewport()
     print('PASS same-origin worker update, unchanged legacy log, offline reload and resume')
@@ -533,7 +536,7 @@ if __name__ == '__main__':
     with ThreadingHTTPServer(('127.0.0.1',0), Host) as server, sync_playwright() as pw:
         Thread(target=server.serve_forever,daemon=True).start()
         url = f'http://127.0.0.1:{server.server_port}{PREFIX}'
-        browser = pw.chromium.launch(executable_path=None if os.getenv('CI') else shutil.which('chromium'))
+        browser = pw.chromium.launch(executable_path=shutil.which('chromium'))
         context = browser.new_context(reduced_motion='reduce',viewport={'width':390,'height':844})
         context.set_default_timeout(5000)
         errors, traffic = [], []
